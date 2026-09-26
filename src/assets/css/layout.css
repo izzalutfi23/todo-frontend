@@ -1,0 +1,216 @@
+/* Styles persis dari template-todo */
+
+/* === BASE STYLES === */
+html, body {
+    background-color: #f4f6f9 !important;
+    margin: 0;
+    padding: 0;
+}
+
+/* === AVATAR SIZES === */
+.avatar-large {
+    width: 120px;
+    height: 120px;
+    object-fit: cover;
+}
+
+.avatar-medium {
+    width: 80px;
+    height: 80px;
+    object-fit: cover;
+}
+
+.avatar-circle {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+/* === PROFILE SECTION === */
+.profile-section {
+    border-bottom: 1px solid #e9ecef;
+    padding-bottom: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.profile-section:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+    margin-bottom: 0;
+}
+
+.section-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+}
+
+/* Profile page mobile - smaller avatar */
+@media (max-width: 767.98px) {
+    .avatar-large {
+        width: 100px;
+        height: 100px;
+    }
+}
+
+/* === LAYOUT - SIDEBAR (Desktop Only) === */
+.sidebar {
+    width: 260px;
+    height: 100vh;
+    position: fixed;
+    top: 0;
+    left: 0;
+    background-color: #fff;
+    border-right: 1px solid #e9ecef;
+    z-index: 1030;
+}
+
+/* === LAYOUT - MAIN CONTENT === */
+.main-content {
+    margin-left: 260px;
+    min-height: 100vh;
+    padding-bottom: 2rem;
+}
+
+/* === LAYOUT - BOTTOM NAVIGATION (Mobile Only) === */
+.bottom-nav {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background-color: #fff;
+    border-top: 1px solid #e9ecef;
+    z-index: 1030;
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bottom-nav .nav-item {
+    text-align: center;
+    flex: 1;
+    padding: 10px 0;
+    color: #6c757d;
+    text-decoration: none;
+}
+
+.bottom-nav .nav-item.active {
+    color: #0d6efd;
+}
+
+.bottom-nav .nav-icon {
+    font-size: 1.25rem;
+    display: block;
+    margin-bottom: 2px;
+}
+
+.bottom-nav .nav-label {
+    font-size: 0.7rem;
+    font-weight: 500;
+}
+
+/* === RESPONSIVE - MOBILE (< 768px) === */
+@media (max-width: 767.98px) {
+    .sidebar {
+        display: none !important;
+    }
+
+    .main-content {
+        margin-left: 0;
+        padding-bottom: 80px;
+    }
+
+    .bottom-nav {
+        display: flex !important;
+    }
+
+    div.mobile-brand.d-none {
+        display: block !important;
+    }
+
+    .topbar-mobile {
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+    }
+}
+
+/* === TARGET CARD === */
+.target-card {
+    cursor: pointer;
+}
+
+.target-card:hover {
+    box-shadow: 0 .25rem .5rem rgba(0,0,0,.06) !important;
+}
+
+.target-card .dropdown-menu {
+    z-index: 1050;
+}
+
+/* === PROGRESS BAR === */
+.progress {
+    height: 6px;
+    border-radius: 999px;
+}
+
+.progress-bar {
+    border-radius: 999px;
+}
+
+/* === TASKS PAGE === */
+.kanban-column {
+    background-color: #e9ecef;
+    border-radius: 12px;
+    padding: 15px;
+    height: 100%;
+}
+
+.task-card {
+    cursor: pointer;
+}
+
+.task-card:hover {
+    box-shadow: 0 .25rem .5rem rgba(0,0,0,.06) !important;
+}
+
+.task-card .dropdown-menu,
+.kanban-column .dropdown-menu {
+    z-index: 1050;
+}
+
+/* Tasks page mobile - hide kanban background */
+@media (max-width: 767.98px) {
+    .kanban-column {
+        background-color: transparent;
+        padding: 0;
+    }
+}
+
+/* === NOTE CARD === */
+.note-card {
+    border: 1px solid #e9ecef;
+    border-radius: 12px;
+    cursor: pointer;
+}
+
+.note-card:hover {
+    box-shadow: 0 .25rem .5rem rgba(0,0,0,.06) !important;
+}
+
+.pinned-section {
+    background-color: #fffbeb;
+    border-radius: 12px;
+}
+
+.note-body-preview {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.85rem;
+}

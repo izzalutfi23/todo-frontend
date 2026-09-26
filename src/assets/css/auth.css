@@ -1,0 +1,55 @@
+/* Styles persis dari template-todo/index.html */
+html, body {
+    background-color: #f8f9fa !important;
+    margin: 0;
+    padding: 0;
+}
+
+.auth-wrapper {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 30px 15px;
+    background-color: #f8f9fa;
+}
+
+/* Desktop - card di tengah */
+@media (min-width: 576px) {
+    .auth-wrapper {
+        align-items: center;
+        padding: 15px;
+    }
+}
+
+.auth-card {
+    width: 100%;
+    border-radius: 12px;
+    border: none !important;
+    background-color: #ffffff;
+    box-shadow: 0 .125rem .25rem rgba(0,0,0,.075);
+}
+
+/* Garis pemisah "ATAU" */
+.divider {
+    display: flex;
+    align-items: center;
+    text-align: center;
+    margin: 1.5rem 0;
+}
+
+.divider::before,
+.divider::after {
+    content: '';
+    flex: 1;
+    border-bottom: 1px solid #dee2e6;
+}
+
+.divider:not(:empty)::before {
+    margin-right: .5em;
+}
+
+.divider:not(:empty)::after {
+    margin-left: .5em;
+}
