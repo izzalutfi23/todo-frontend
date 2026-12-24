@@ -1,165 +1,183 @@
-import { useState, useEffect } from 'react'
-import { Link, useNavigate, useLocation, type Location } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AuthLayout from '../../components/auth/AuthLayout'
+import Button from '../../components/ui/Button'
+import TextField from '../../components/ui/TextField'
 import { useAuth } from '../../context/AuthContext'
 import { authService } from '../../services/auth'
+import { getApiError } from '../../utils/apiError'
+import { isValidEmail, requiredMessage } from '../../utils/validation'
+
+interface FieldErrors {
+  email?: string
+  password?: string
+}
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [successMsg, setSuccessMsg] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
   const { login } = useAuth()
 
-  // Handle state from register page
-  useEffect(() => {
-    const state = location.state as Location['state'] & { registered?: boolean; email?: string }
-
-    if (state?.registered && state?.email) {
-      setSuccessMsg(`Akun ${state.email} berhasil dibuat. Silakan masuk.`)
-      // Clear the state so it doesn't show again on refresh
-      navigate(location.pathname, { replace: true })
-    }
-  }, [location, navigate])
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+  const [error, setError] = useState('')
+  const [successMsg, setSuccessMsg] = useState(() => {
+    const state = location.state as { registered?: boolean; email?: string; message?: string } | null
+    if (!state?.registered) return ''
+    return (
+      state.message ||
+      (state.email
+        ? `Akun ${state.email} berhasil dibuat. Cek email untuk verifikasi sebelum masuk.`
+        : 'Akun berhasil dibuat. Cek email untuk verifikasi sebelum masuk.')
+    )
+  })
+  const [isLoading, setIsLoading] = useState(false)
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false)
 
   useEffect(() => {
     document.title = 'NextTask | Masuk'
   }, [])
 
-  // Clear success message after 5 seconds
   useEffect(() => {
-    if (successMsg) {
-      const timer = setTimeout(() => setSuccessMsg(''), 5000)
-      return () => clearTimeout(timer)
+    const state = location.state as { registered?: boolean } | null
+    if (state?.registered) {
+      navigate(location.pathname, { replace: true, state: null })
     }
+  }, [location, navigate])
+
+  useEffect(() => {
+    if (!successMsg) return
+    const timer = window.setTimeout(() => setSuccessMsg(''), 6000)
+    return () => window.clearTimeout(timer)
   }, [successMsg])
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsLoading(true)
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
     setError('')
 
+    const nextErrors: FieldErrors = {}
+    if (!email.trim()) nextErrors.email = requiredMessage('Email')
+    else if (!isValidEmail(email)) nextErrors.email = 'Format email belum benar.'
+    if (!password) nextErrors.password = requiredMessage('Password')
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      return
+    }
+
+    setFieldErrors({})
+    setIsLoading(true)
+
     try {
-      await login(email, password)
+      await login(email.trim(), password)
       navigate('/dashboard')
-    } catch (err: unknown) {
-      const axiosError = err as { response?: { data?: { message?: string } } }
-      const message = axiosError.response?.data?.message || 'Login gagal. Silakan coba lagi.'
-      setError(message)
+    } catch (err) {
+      setError(getApiError(err, 'Login gagal. Periksa email dan password kamu.'))
     } finally {
       setIsLoading(false)
     }
   }
 
   const handleGoogleLogin = async () => {
+    setError('')
+    setIsGoogleLoading(true)
     try {
       const response = await authService.googleRedirect()
       window.location.href = response.data.redirect_url
-    } catch {
-      setError('Gagal redirect ke Google. Silakan coba lagi.')
+    } catch (err) {
+      setError(getApiError(err, 'Gagal membuka Google. Coba lagi.'))
+      setIsGoogleLoading(false)
     }
   }
 
   return (
     <AuthLayout>
-      <div className="text-center mb-4">
-        <h5 className="fw-bold">Selamat Datang Kembali!</h5>
-        <p className="text-muted small mb-0">Silakan masuk ke akun Anda.</p>
-      </div>
+      <header className="nt-auth-header">
+        <span className="nt-auth-eyebrow">
+          <i className="bi bi-stars" aria-hidden="true" />
+          Masuk
+        </span>
+        <h1 className="nt-auth-title">Selamat datang kembali</h1>
+        <p className="nt-auth-subtitle">Masuk untuk melanjutkan ke ruang kerja kamu.</p>
+      </header>
 
-      {successMsg && (
-        <div className="alert alert-success py-2 px-3 mb-3" role="alert">
-          <i className="bi bi-check-circle me-2"></i>
-          {successMsg}
+      {successMsg ? (
+        <div className="nt-alert nt-alert--success nt-auth-alert" role="status">
+          <i className="bi bi-check-circle" aria-hidden="true" />
+          <span>{successMsg}</span>
         </div>
-      )}
+      ) : null}
 
-      {error && (
-        <div className="alert alert-danger py-2 px-3 mb-3" role="alert">
-          <i className="bi bi-exclamation-circle me-2"></i>
-          {error}
+      {error ? (
+        <div className="nt-alert nt-alert--error nt-auth-alert" role="alert">
+          <i className="bi bi-exclamation-circle" aria-hidden="true" />
+          <span>{error}</span>
         </div>
-      )}
+      ) : null}
 
-      <form onSubmit={handleSubmit}>
-        <div className="mb-3">
-          <label htmlFor="email" className="form-label fw-medium small">
-            Alamat Email
-          </label>
-          <input
-            type="email"
-            className="form-control form-control-lg fs-6"
-            id="email"
-            placeholder="contoh@email.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
+      <form className="nt-auth-form" onSubmit={handleSubmit} noValidate>
+        <TextField
+          label="Alamat email"
+          type="email"
+          placeholder="contoh@email.com"
+          autoComplete="email"
+          inputMode="email"
+          icon="bi-envelope"
+          value={email}
+          onChange={(event) => {
+            setEmail(event.target.value)
+            if (fieldErrors.email) setFieldErrors((current) => ({ ...current, email: undefined }))
+          }}
+          error={fieldErrors.email}
+        />
 
-        <div className="mb-3">
-          <label htmlFor="password" className="form-label fw-medium small mb-0">
-            Password
-          </label>
-          <input
-            type="password"
-            className="form-control form-control-lg fs-6 mt-1"
-            id="password"
-            placeholder="Masukkan password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </div>
+        <TextField
+          label="Password"
+          type="password"
+          placeholder="Masukkan password"
+          autoComplete="current-password"
+          icon="bi-lock"
+          passwordToggle
+          value={password}
+          onChange={(event) => {
+            setPassword(event.target.value)
+            if (fieldErrors.password) {
+              setFieldErrors((current) => ({ ...current, password: undefined }))
+            }
+          }}
+          error={fieldErrors.password}
+        />
 
-        <div className="text-end mb-3">
-          <Link to="/forgot-password" className="text-decoration-none small text-primary">
-            Lupa Password?
+        <div className="nt-auth-meta">
+          <Link to="/forgot-password" className="nt-auth-link">
+            Lupa password?
           </Link>
         </div>
 
-        <div className="d-grid gap-2 mt-4">
-          <button
-            type="submit"
-            className="btn btn-primary btn-lg fs-6 fw-medium"
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <>
-                <span className="spinner-border spinner-border-sm me-2"></span>
-                Memuat...
-              </>
-            ) : (
-              'Masuk'
-            )}
-          </button>
-        </div>
+        <Button type="submit" size="lg" fullWidth loading={isLoading} loadingText="Memeriksa…">
+          Masuk
+        </Button>
       </form>
 
-      <div className="divider text-muted small fw-medium">ATAU</div>
+      <div className="nt-auth-divider">atau</div>
 
-      <div className="d-grid gap-2">
-        <button
-          type="button"
-          className="btn btn-outline-dark btn-lg fs-6 d-flex align-items-center justify-content-center gap-2"
-          onClick={handleGoogleLogin}
-        >
-          <i className="bi bi-google text-danger"></i>
-          Masuk dengan Google
-        </button>
-      </div>
+      <Button
+        type="button"
+        variant="google"
+        size="lg"
+        fullWidth
+        loading={isGoogleLoading}
+        loadingText="Membuka Google…"
+        onClick={handleGoogleLogin}
+      >
+        <i className="bi bi-google" aria-hidden="true" />
+        Masuk dengan Google
+      </Button>
 
-      <div className="text-center mt-4 pt-2">
-        <p className="text-muted small mb-0">
-          Belum punya akun?{' '}
-          <Link to="/register" className="text-primary fw-medium text-decoration-none">
-            Daftar sekarang
-          </Link>
-        </p>
-      </div>
+      <p className="nt-auth-footer">
+        Belum punya akun? <Link to="/register">Daftar sekarang</Link>
+      </p>
     </AuthLayout>
   )
 }

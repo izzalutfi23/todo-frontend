@@ -9,22 +9,19 @@ interface ProtectedRouteProps {
 export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { isAuthenticated, isLoading } = useAuth()
 
-  // Kalau masih loading, tampilkan loading
   if (isLoading) {
     return (
-      <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '100vh' }}>
-        <div className="spinner-border text-primary" role="status">
-          <span className="visually-hidden">Loading...</span>
-        </div>
+      <div className="nt-splash" role="status" aria-live="polite">
+        <img className="nt-splash__mark" src="/img/todo-mark.png" alt="" width={52} height={52} />
+        <span className="nt-splash__brand">NextTask</span>
+        <span className="nt-splash__text">Menyiapkan ruang kerja kamu…</span>
       </div>
     )
   }
 
-  // Kalau belum login, redirect ke login
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />
   }
 
-  // Sudah login, tampilkan halaman
   return children
 }

@@ -4,6 +4,12 @@ export interface Target {
   title: string
 }
 
+// Opsi target untuk dropdown (GET /targets/options)
+export interface TargetOption {
+  id: number
+  title: string
+}
+
 // Task
 export interface Task {
   id: number
@@ -33,10 +39,18 @@ export interface TaskStatusRequest {
 }
 
 // Task Response
+export interface TaskPagination {
+  current_page: number
+  per_page: number
+  total: number
+  last_page: number
+}
+
 export interface TaskResponse {
   status: boolean
   message: string
   data: Task[]
+  pagination?: TaskPagination
 }
 
 // Single Task Response

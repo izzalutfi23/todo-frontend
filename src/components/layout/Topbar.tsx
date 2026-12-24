@@ -1,75 +1,109 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import Avatar from '../ui/Avatar'
+import LogoutDialog from './LogoutDialog'
 
 interface TopbarProps {
   title: string
+  onShortcuts: () => void
 }
 
-export default function Topbar({ title }: TopbarProps) {
-  const { user, logout } = useAuth()
-  const navigate = useNavigate()
+export default function Topbar({ title, onShortcuts }: TopbarProps) {
+  const { user } = useAuth()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [logoutOpen, setLogoutOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
 
-  const handleLogout = async () => {
-    await logout()
-    navigate('/login')
-  }
+  useEffect(() => {
+    if (!menuOpen) return
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [menuOpen])
 
   return (
-    <header
-      className="topbar-mobile d-flex justify-content-between align-items-center px-3 bg-white shadow-sm sticky-top"
-      style={{ paddingTop: '16px', paddingBottom: '16px' }}
-    >
-      {/* Brand Mobile (Hanya muncul di layar kecil) */}
-      <div className="mobile-brand d-none" style={{ padding: 0 }}>
-        <Link to="/dashboard" className="text-dark text-decoration-none">
-          <img src="/img/todo-full.png" alt="Logo" width="115" />
-        </Link>
-      </div>
+    <>
+      <header className="nt-topbar">
+        <div className="nt-topbar__left">
+          <Link to="/dashboard" className="nt-topbar__mobile-brand" aria-label="NextTask — ke Dashboard">
+            <img src="/img/todo-mark.png" alt="" width={32} height={32} />
+            <span className="nt-topbar__brand-text">NextTask</span>
+          </Link>
+          <h1 className="nt-topbar__title">{title}</h1>
+        </div>
 
-      <div className="d-none d-md-block">
-        <h5 className="mb-0 fw-bold">{title}</h5>
-      </div>
-
-      {/* Profile Dropdown */}
-      <div className="dropdown">
-        <button
-          className="d-flex align-items-center text-dark text-decoration-none dropdown-toggle border-0 bg-transparent"
-          type="button"
-          id="dropdownUser"
-          data-bs-toggle="dropdown"
-          aria-expanded="false"
-        >
-          <img
-            src={user?.photo || '/img/avatar.jpg'}
-            alt={user?.name || 'User'}
-            width="36"
-            height="36"
-            className="rounded-circle border me-2 object-fit-cover"
-          />
-          <div className="d-none d-sm-block text-start lh-sm">
-            <strong className="d-block small">{user?.name || 'User'}</strong>
-            <span className="text-muted" style={{ fontSize: '0.75rem' }}>{user?.jobdesc || ''}</span>
-          </div>
-        </button>
-        <ul className="dropdown-menu dropdown-menu-end shadow border-0 mt-2" aria-labelledby="dropdownUser">
-          <li>
-            <Link className="dropdown-item" to="/profile">
-              <i className="bi bi-person me-2"></i>Profil Saya
-            </Link>
-          </li>
-          <li>
-            <Link className="dropdown-item" to="/settings">
-              <i className="bi bi-gear me-2"></i>Pengaturan
-            </Link>
-          </li>
-          <li><hr className="dropdown-divider" /></li>
-          <li>
-            <button className="dropdown-item text-danger" onClick={handleLogout}>
-              <i className="bi bi-box-arrow-right me-2"></i>Keluar
+        <div className="nt-topbar__actions">
+          <div className="nt-user-menu" ref={menuRef}>
+            <button
+              type="button"
+              className="nt-user-menu__trigger"
+              onClick={() => setMenuOpen((current) => !current)}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label="Menu pengguna"
+            >
+              <Avatar src={user?.photo} name={user?.name} size="md" />
+              <span className="nt-user-menu__meta">
+                <span className="nt-user-menu__name">{user?.name || 'Pengguna'}</span>
+                <span className="nt-user-menu__role">{user?.jobdesc || 'Anggota NextTask'}</span>
+              </span>
+              <i className="bi bi-chevron-down nt-user-menu__chevron" aria-hidden="true" />
             </button>
-          </li>
-        </ul>
-      </div>
-    </header>
+
+            {menuOpen ? (
+              <div className="nt-menu" role="menu" aria-label="Menu pengguna">
+                <Link to="/profile" className="nt-menu__item" role="menuitem">
+                  <i className="bi bi-person" aria-hidden="true" />
+                  Profil Saya
+                </Link>
+                <button
+                  type="button"
+                  className="nt-menu__item"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onShortcuts()
+                  }}
+                >
+                  <i className="bi bi-keyboard" aria-hidden="true" />
+                  Pintasan Keyboard
+                </button>
+                <hr className="nt-menu__divider" />
+                <button
+                  type="button"
+                  className="nt-menu__item nt-menu__item--danger"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    setLogoutOpen(true)
+                  }}
+                >
+                  <i className="bi bi-box-arrow-right" aria-hidden="true" />
+                  Keluar
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      <LogoutDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
+    </>
   )
 }

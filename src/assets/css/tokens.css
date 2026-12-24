@@ -1,0 +1,119 @@
+/* =========================================================
+   NextTask Design Tokens — Aurora Vibrant
+   Semua nilai visual memakai prefix --nt- agar aman
+   berdampingan dengan Bootstrap selama transisi.
+   ========================================================= */
+
+:root {
+  /* Brand — indigo */
+  --nt-indigo-50: #eef2ff;
+  --nt-indigo-100: #e0e7ff;
+  --nt-indigo-200: #c7d2fe;
+  --nt-indigo-300: #a5b4fc;
+  --nt-indigo-400: #818cf8;
+  --nt-indigo-500: #6366f1;
+  --nt-indigo-600: #4f46e5;
+  --nt-indigo-700: #4338ca;
+
+  /* Violet */
+  --nt-violet-50: #f5f3ff;
+  --nt-violet-100: #ede9fe;
+  --nt-violet-200: #ddd6fe;
+  --nt-violet-500: #8b5cf6;
+  --nt-violet-600: #7c3aed;
+  --nt-violet-700: #6d28d9;
+
+  /* Sky */
+  --nt-sky-50: #f0f9ff;
+  --nt-sky-100: #e0f2fe;
+  --nt-sky-200: #bae6fd;
+  --nt-sky-500: #0ea5e9;
+  --nt-sky-600: #0284c7;
+  --nt-sky-700: #0369a1;
+
+  /* Emerald */
+  --nt-emerald-50: #ecfdf5;
+  --nt-emerald-100: #d1fae5;
+  --nt-emerald-500: #10b981;
+  --nt-emerald-600: #059669;
+  --nt-emerald-700: #047857;
+
+  /* Amber */
+  --nt-amber-50: #fffbeb;
+  --nt-amber-100: #fef3c7;
+  --nt-amber-500: #f59e0b;
+  --nt-amber-600: #d97706;
+  --nt-amber-700: #b45309;
+
+  /* Rose */
+  --nt-rose-50: #fff1f2;
+  --nt-rose-100: #ffe4e6;
+  --nt-rose-500: #f43f5e;
+  --nt-rose-600: #e11d48;
+  --nt-rose-700: #be123c;
+
+  /* Ink & surface */
+  --nt-ink-900: #0f172a;
+  --nt-ink-800: #1e293b;
+  --nt-ink-700: #334155;
+  --nt-ink-600: #475569;
+  --nt-ink-500: #5f6b7d;
+  --nt-ink-400: #94a3b8;
+  --nt-ink-300: #cbd5e1;
+  --nt-ink-200: #e2e8f0;
+  --nt-ink-100: #f1f5f9;
+  --nt-ink-50: #f8fafc;
+
+  --nt-surface: #ffffff;
+  --nt-canvas: #f6f7fb;
+  --nt-canvas-deep: #eef1f8;
+  --nt-border: #e7eaf3;
+  --nt-border-strong: #d7dcea;
+
+  /* Legacy: hanya dipakai panel auth sampai review visual auth selesai. */
+  --nt-gradient-brand: linear-gradient(135deg, #4f46e5 0%, #7c3aed 58%, #0ea5e9 130%);
+  --nt-gradient-aurora:
+    radial-gradient(circle at 18% 18%, rgba(99, 102, 241, 0.42), transparent 46%),
+    radial-gradient(circle at 82% 8%, rgba(14, 165, 233, 0.34), transparent 42%),
+    radial-gradient(circle at 60% 82%, rgba(139, 92, 246, 0.3), transparent 52%);
+
+  /* Typography */
+  --nt-font-sans: "Inter", "Plus Jakarta Sans", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --nt-font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --nt-text-xs: 0.75rem;
+  --nt-text-sm: 0.8125rem;
+  --nt-text-base: 0.9375rem;
+  --nt-text-md: 1rem;
+  --nt-text-lg: 1.125rem;
+  --nt-text-xl: 1.375rem;
+  --nt-text-2xl: 1.75rem;
+  --nt-text-3xl: 2.25rem;
+
+  /* Radius */
+  --nt-radius-sm: 8px;
+  --nt-radius-md: 12px;
+  --nt-radius-lg: 16px;
+  --nt-radius-card: 20px;
+  --nt-radius-modal: 24px;
+  --nt-radius-full: 999px;
+
+  /* Shadows */
+  --nt-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --nt-shadow-sm: 0 2px 8px -2px rgba(15, 23, 42, 0.08);
+  --nt-shadow-md: 0 14px 34px -18px rgba(30, 41, 59, 0.22);
+  --nt-shadow-lg: 0 28px 70px -30px rgba(30, 41, 59, 0.32);
+  --nt-shadow-brand: 0 14px 30px -12px rgba(79, 70, 229, 0.5);
+
+  /* Motion */
+  --nt-ease-standard: cubic-bezier(0.2, 0, 0.2, 1);
+  --nt-ease-emphasized: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --nt-duration-micro: 120ms;
+  --nt-duration-base: 180ms;
+  --nt-duration-enter: 240ms;
+
+  /* Layout */
+  --nt-sidebar-width: 264px;
+  --nt-sidebar-rail: 84px;
+  --nt-topbar-height: 72px;
+  --nt-content-max: 1320px;
+}

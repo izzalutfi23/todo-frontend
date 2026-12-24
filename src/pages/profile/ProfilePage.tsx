@@ -1,183 +1,243 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { toast } from 'react-toastify'
 import MainLayout from '../../components/layout/MainLayout'
+import Avatar from '../../components/ui/Avatar'
+import Button from '../../components/ui/Button'
+import Dialog from '../../components/ui/Dialog'
+import Skeleton from '../../components/ui/Skeleton'
+import TextField from '../../components/ui/TextField'
 import { useAuth } from '../../context/AuthContext'
 import { authService } from '../../services/auth'
+import type { User } from '../../types/auth'
+import { getApiError, getFieldErrors } from '../../utils/apiError'
+import { formatLongDate } from '../../utils/date'
+import { requiredMessage } from '../../utils/validation'
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024
+
+function formatFileSize(bytes: number): string {
+  const kb = bytes / 1024
+  if (kb < 1024) return `${Math.max(1, Math.round(kb))} KB`
+  return `${(kb / 1024).toFixed(1)} MB`
+}
+
+function passwordErrorsFromApi(err: unknown): Record<string, string> {
+  const fieldErrors = getFieldErrors(err)
+  const mapped: Record<string, string> = {}
+
+  if (fieldErrors.old_password) mapped.currentPassword = fieldErrors.old_password
+  if (fieldErrors.current_password) mapped.currentPassword = fieldErrors.current_password
+  if (fieldErrors.new_password) mapped.newPassword = fieldErrors.new_password
+  if (fieldErrors.new_password_confirmation) {
+    mapped.confirmPassword = fieldErrors.new_password_confirmation
+  }
+
+  return mapped
+}
+
+function ProfileCard({
+  title,
+  description,
+  children,
+  tone,
+}: {
+  title: string
+  description: string
+  children: ReactNode
+  tone?: 'danger'
+}) {
+  return (
+    <section className={`nt-profile-card ${tone === 'danger' ? 'nt-profile-card--danger' : ''}`.trim()}>
+      <header className="nt-profile-card__header">
+        <h2 className="nt-profile-card__title">{title}</h2>
+        <p className="nt-profile-card__description">{description}</p>
+      </header>
+      <div className="nt-profile-card__body">{children}</div>
+    </section>
+  )
+}
+
+function ProfileSkeleton() {
+  return (
+    <div className="nt-profile-skeleton" aria-busy="true">
+      <span className="nt-sr-only" role="status">
+        Memuat profil…
+      </span>
+
+      <div className="nt-profile-skeleton__identity" aria-hidden="true">
+        <Skeleton width="96px" height="96px" radius="50%" />
+        <div className="nt-profile-skeleton__lines">
+          <Skeleton width="220px" height="22px" />
+          <Skeleton width="160px" height="14px" />
+          <Skeleton width="130px" height="22px" radius="999px" />
+        </div>
+      </div>
+
+      <div className="nt-profile-skeleton__grid" aria-hidden="true">
+        {[0, 1, 2, 3].map((card) => (
+          <div className="nt-profile-skeleton__card" key={card}>
+            <Skeleton width="150px" height="18px" />
+            <Skeleton width="80%" height="13px" />
+            <Skeleton height="42px" radius="12px" />
+            <Skeleton height="42px" radius="12px" />
+            <Skeleton width="140px" height="36px" radius="12px" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export default function ProfilePage() {
   const { user, setUser } = useAuth()
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [previewUrl, setPreviewUrl] = useState('')
-  const [isUploading, setIsUploading] = useState(false)
+
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const touchedRef = useRef(false)
+
+  const [name, setName] = useState(user?.name ?? '')
+  const [jobdesc, setJobdesc] = useState(user?.jobdesc ?? '')
+  const [phone, setPhone] = useState(user?.phone ?? '')
+
+  const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
+  const [profileAlert, setProfileAlert] = useState('')
   const [isSaving, setIsSaving] = useState(false)
-  const [isChangingPassword, setIsChangingPassword] = useState(false)
 
-  // Separate messages for Profile and Password sections
-  const [profileSuccess, setProfileSuccess] = useState('')
-  const [profileError, setProfileError] = useState('')
-  const [passwordSuccess, setPasswordSuccess] = useState('')
-  const [passwordError, setPasswordError] = useState('')
-  const [uploadSuccess, setUploadSuccess] = useState('')
-  const [uploadError, setUploadError] = useState('')
-  const objectUrlRef = useRef<string>('')
-
-  // Form states
-  const [name, setName] = useState(user?.name || '')
-  const [jobdesc, setJobdesc] = useState(user?.jobdesc || '')
-  const [phone, setPhone] = useState(user?.phone || '')
-
-  // Password form states
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({})
+  const [passwordAlert, setPasswordAlert] = useState('')
+  const [isChangingPassword, setIsChangingPassword] = useState(false)
 
-  // Update form when user loads
-  useEffect(() => {
-    if (user) {
-      setName(user.name || '')
-      setJobdesc(user.jobdesc || '')
-      setPhone(user.phone || '')
-    }
-  }, [user])
+  const [photoOpen, setPhotoOpen] = useState(false)
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [previewUrl, setPreviewUrl] = useState('')
+  const [photoError, setPhotoError] = useState('')
+  const [isUploading, setIsUploading] = useState(false)
 
-  // Cleanup object URL on unmount
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const objectUrlRef = useRef('')
+
   useEffect(() => {
-    return () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current)
+    let active = true
+
+    const loadProfile = async () => {
+      try {
+        const response = await authService.getProfile()
+        if (!active) return
+
+        const fresh = response.data
+        setUser(fresh)
+        if (!touchedRef.current) {
+          setName(fresh.name ?? '')
+          setJobdesc(fresh.jobdesc ?? '')
+          setPhone(fresh.phone ?? '')
+        }
+      } catch (err) {
+        if (active) {
+          setLoadError(getApiError(err, 'Data profil tidak dapat dimuat.'))
+        }
+      } finally {
+        if (active) setIsLoading(false)
       }
     }
-  }, [])
+
+    void loadProfile()
+
+    return () => {
+      active = false
+    }
+  }, [setUser])
 
   useEffect(() => {
     document.title = 'NextTask | Profil'
   }, [])
 
-  // Clear messages after delay
   useEffect(() => {
-    const clearAll = () => {
-      setProfileSuccess('')
-      setProfileError('')
-      setPasswordSuccess('')
-      setPasswordError('')
-      setUploadSuccess('')
-      setUploadError('')
+    return () => {
+      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
     }
+  }, [])
 
-    if (profileSuccess || profileError || passwordSuccess || passwordError || uploadSuccess || uploadError) {
-      const timer = setTimeout(clearAll, 5000)
-      return () => clearTimeout(timer)
-    }
-  }, [profileSuccess, profileError, passwordSuccess, passwordError, uploadSuccess, uploadError])
+  const isProfileDirty =
+    name.trim() !== (user?.name ?? '') ||
+    jobdesc.trim() !== (user?.jobdesc ?? '') ||
+    phone.trim() !== (user?.phone ?? '')
 
-  // Format date helper
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString)
-    return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+  const resetProfileForm = () => {
+    touchedRef.current = false
+    setName(user?.name ?? '')
+    setJobdesc(user?.jobdesc ?? '')
+    setPhone(user?.phone ?? '')
+    setProfileErrors({})
+    setProfileAlert('')
   }
 
-  // Handle file selection
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      // Validate file size (5MB)
-      if (file.size > 5 * 1024 * 1024) {
-        setUploadError('Ukuran file maksimal 5MB')
-        return
-      }
-      // Validate file type
-      if (!file.type.startsWith('image/')) {
-        setUploadError('Hanya file gambar yang diizinkan')
-        return
-      }
-      setSelectedFile(file)
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current)
-      }
-      objectUrlRef.current = URL.createObjectURL(file)
-      setPreviewUrl(objectUrlRef.current)
-      setUploadError('')
+  const handleSaveProfile = async (event?: FormEvent) => {
+    event?.preventDefault()
+    setProfileAlert('')
+    setProfileErrors({})
+
+    if (!name.trim()) {
+      setProfileErrors({ name: requiredMessage('Nama lengkap') })
+      return
     }
-  }
 
-  // Handle upload photo
-  const handleUploadPhoto = async () => {
-    if (!selectedFile) return
-
-    setIsUploading(true)
-    setUploadError('')
-    setUploadSuccess('')
-
-    try {
-      const response = await authService.updatePhoto(selectedFile)
-
-      // Update user state + localStorage
-      if (user) {
-        setUser({ ...user, photo: response.data.photo_url })
-      }
-
-      setUploadSuccess('Foto berhasil diupload!')
-
-      // Reset file input
-      setSelectedFile(null)
-      setPreviewUrl('')
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''
-      }
-
-      // Close modal after short delay
-      setTimeout(() => {
-        const modal = window.bootstrap?.Modal.getInstance(document.getElementById('modalGantiFoto'))
-        modal?.hide()
-      }, 1000)
-    } catch (err: unknown) {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Upload gagal'
-      setUploadError(message)
-    } finally {
-      setIsUploading(false)
-    }
-  }
-
-  // Handle save profile
-  const handleSaveProfile = async () => {
-    setProfileError('')
-    setProfileSuccess('')
     setIsSaving(true)
 
     try {
-      await authService.updateProfile({ name, jobdesc, phone })
-      if (user) {
-        setUser({ ...user, name, jobdesc, phone })
+      const response = await authService.updateProfile({
+        name: name.trim(),
+        jobdesc: jobdesc.trim(),
+        phone: phone.trim(),
+      })
+
+      const updated = response.data
+      if (updated) {
+        setUser(updated)
+        setName(updated.name ?? '')
+        setJobdesc(updated.jobdesc ?? '')
+        setPhone(updated.phone ?? '')
       }
-      setProfileSuccess('Profil berhasil diperbarui')
-    } catch (err: unknown) {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal menyimpan profil'
-      setProfileError(message)
+      touchedRef.current = false
+      toast.success('Profil diperbarui')
+    } catch (err) {
+      const fieldErrors = getFieldErrors(err)
+      const mappedErrors = {
+        ...(fieldErrors.name ? { name: fieldErrors.name } : {}),
+        ...(fieldErrors.jobdesc ? { jobdesc: fieldErrors.jobdesc } : {}),
+        ...(fieldErrors.phone ? { phone: fieldErrors.phone } : {}),
+      }
+      const message = getApiError(err, 'Profil gagal disimpan. Coba lagi.')
+
+      setProfileErrors(mappedErrors)
+      setProfileAlert(Object.values(mappedErrors).includes(message) ? '' : message)
     } finally {
       setIsSaving(false)
     }
   }
 
-  // Handle change password
-  const handleChangePassword = async () => {
-    setPasswordError('')
-    setPasswordSuccess('')
+  const handleChangePassword = async (event?: FormEvent) => {
+    event?.preventDefault()
+    setPasswordAlert('')
+    setPasswordErrors({})
 
-    // Validation
-    if (!currentPassword) {
-      setPasswordError('Password lama harus diisi')
-      return
-    }
+    const nextErrors: Record<string, string> = {}
+    if (!currentPassword) nextErrors.currentPassword = 'Password lama wajib diisi.'
     if (!newPassword) {
-      setPasswordError('Password baru harus diisi')
-      return
+      nextErrors.newPassword = 'Password baru wajib diisi.'
+    } else if (newPassword.length < 8) {
+      nextErrors.newPassword = 'Password baru minimal 8 karakter.'
     }
-    if (newPassword.length < 8) {
-      setPasswordError('Password baru minimal 8 karakter')
-      return
+    if (!confirmPassword) {
+      nextErrors.confirmPassword = 'Konfirmasi password wajib diisi.'
+    } else if (newPassword && newPassword !== confirmPassword) {
+      nextErrors.confirmPassword = 'Konfirmasi password tidak cocok.'
     }
-    if (newPassword !== confirmPassword) {
-      setPasswordError('Konfirmasi password tidak cocok')
+
+    if (Object.keys(nextErrors).length > 0) {
+      setPasswordErrors(nextErrors)
       return
     }
 
@@ -187,344 +247,434 @@ export default function ProfilePage() {
       await authService.updatePassword({
         old_password: currentPassword,
         new_password: newPassword,
-        new_password_confirmation: confirmPassword
+        new_password_confirmation: confirmPassword,
       })
 
-      setPasswordSuccess('Password berhasil diubah!')
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-    } catch (err: unknown) {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal mengubah password'
-      setPasswordError(message)
+      setPasswordErrors({})
+      toast.success('Password diperbarui')
+    } catch (err) {
+      const mappedErrors = passwordErrorsFromApi(err)
+      const message = getApiError(err, 'Password gagal diubah. Coba lagi.')
+
+      setPasswordErrors(mappedErrors)
+      setPasswordAlert(Object.values(mappedErrors).includes(message) ? '' : message)
     } finally {
       setIsChangingPassword(false)
     }
   }
 
-  // Render
+  const openPhotoDialog = () => {
+    setPhotoError('')
+    setSelectedFile(null)
+    setPreviewUrl('')
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current)
+      objectUrlRef.current = ''
+    }
+    if (fileInputRef.current) fileInputRef.current.value = ''
+    setPhotoOpen(true)
+  }
+
+  const closePhotoDialog = () => {
+    if (isUploading) return
+    setPhotoOpen(false)
+  }
+
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    setPhotoError('')
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('Hanya file gambar yang diizinkan.')
+      setSelectedFile(null)
+      return
+    }
+
+    if (file.size > MAX_PHOTO_BYTES) {
+      setPhotoError('Ukuran file maksimal 5 MB.')
+      setSelectedFile(null)
+      return
+    }
+
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
+    objectUrlRef.current = URL.createObjectURL(file)
+    setSelectedFile(file)
+    setPreviewUrl(objectUrlRef.current)
+  }
+
+  const handleUploadPhoto = async () => {
+    if (!selectedFile) return
+
+    setIsUploading(true)
+    setPhotoError('')
+
+    try {
+      const response = await authService.updatePhoto(selectedFile)
+      const photoUrl = response.data?.photo_url ?? ''
+
+      if (user) {
+        setUser({ ...user, photo: photoUrl })
+      }
+
+      setSelectedFile(null)
+      setPreviewUrl('')
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current)
+        objectUrlRef.current = ''
+      }
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      setPhotoOpen(false)
+      toast.success('Foto profil diperbarui')
+    } catch (err) {
+      setPhotoError(getApiError(err, 'Foto gagal diunggah. Coba lagi.'))
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  const displayUser: User | null = user
+  const verificationBadge = displayUser?.email_verified_at ? (
+    <span className="nt-badge nt-badge--emerald">
+      <i className="bi bi-patch-check-fill" aria-hidden="true" />
+      Email terverifikasi
+    </span>
+  ) : (
+    <span className="nt-badge nt-badge--amber">
+      <i className="bi bi-exclamation-circle-fill" aria-hidden="true" />
+      Email belum terverifikasi
+    </span>
+  )
+
   return (
-    <MainLayout title="Profil Saya">
-      <div className="container-fluid px-3 px-md-4">
-        <div className="row justify-content-center mt-3">
-          <div className="col-12 col-lg-8 col-xl-6">
+    <MainLayout title="Profil">
+      <div className="nt-profile-page">
+        <section className="nt-profile-intro" aria-label="Ringkasan profil">
+          <div>
+            <h2 className="nt-profile-intro__title">Profil</h2>
+            <p className="nt-profile-intro__subtitle">Kelola identitas dan keamanan akun kamu.</p>
+          </div>
+        </section>
 
-            {/* Profile Header */}
-            <div className="bg-white rounded-4 shadow-sm p-4 mb-4 text-center">
-              <div className="position-relative d-inline-block mb-3">
-                <img
-                  src={user?.photo || '/img/avatar.jpg'}
-                  alt="Foto Profil"
-                  className="avatar-large rounded-circle border"
-                />
-                <button
-                  className="btn btn-primary btn-sm rounded-circle position-absolute bottom-0 end-0"
-                  data-bs-toggle="modal"
-                  data-bs-target="#modalGantiFoto"
-                >
-                  <i className="bi bi-camera"></i>
-                </button>
+        {isLoading ? (
+          <ProfileSkeleton />
+        ) : (
+          <>
+            {loadError ? (
+              <div className="nt-alert nt-alert--error" role="alert">
+                <i className="bi bi-exclamation-circle" aria-hidden="true" />
+                <span>
+                  {loadError} Data tersimpan tetap ditampilkan.{' '}
+                  <button
+                    type="button"
+                    className="nt-link-btn"
+                    onClick={() => {
+                      setIsLoading(true)
+                      setLoadError('')
+                      authService
+                        .getProfile()
+                        .then((response) => {
+                          const fresh = response.data
+                          setUser(fresh)
+                          if (!touchedRef.current) {
+                            setName(fresh.name ?? '')
+                            setJobdesc(fresh.jobdesc ?? '')
+                            setPhone(fresh.phone ?? '')
+                          }
+                        })
+                        .catch((err) => setLoadError(getApiError(err, 'Data profil tidak dapat dimuat.')))
+                        .finally(() => setIsLoading(false))
+                    }}
+                  >
+                    Coba lagi
+                  </button>
+                </span>
               </div>
-              <h4 className="fw-bold mb-1">{user?.name || 'User'}</h4>
-              <p className="text-muted mb-2">{user?.jobdesc || '-'}</p>
-              {user?.email_verified_at ? (
-                <span className="badge bg-success bg-opacity-10 text-success rounded-pill">
-                  <i className="bi bi-patch-check-fill me-1"></i>Email Terverifikasi
-                </span>
-              ) : (
-                <span className="badge bg-warning bg-opacity-10 text-warning rounded-pill">
-                  <i className="bi bi-exclamation-circle me-1"></i>Email Belum Terverifikasi
-                </span>
-              )}
-            </div>
+            ) : null}
 
-            {/* Edit Profile */}
-            <div className="bg-white rounded-4 shadow-sm p-4 mb-4">
+            <section className="nt-profile-identity" aria-label="Identitas akun">
+              <Avatar src={displayUser?.photo} name={displayUser?.name} size="xl" />
 
-              {/* Profile Success/Error Messages */}
-              {profileSuccess && (
-                <div className="alert alert-success py-2 px-3 mb-3">
-                  <i className="bi bi-check-circle me-2"></i>
-                  {profileSuccess}
-                </div>
-              )}
-              {profileError && (
-                <div className="alert alert-danger py-2 px-3 mb-3">
-                  <i className="bi bi-exclamation-circle me-2"></i>
-                  {profileError}
-                </div>
-              )}
+              <div className="nt-profile-identity__meta">
+                <h2 className="nt-profile-identity__name">{displayUser?.name || 'Pengguna NextTask'}</h2>
+                <p className="nt-profile-identity__role">
+                  {displayUser?.jobdesc?.trim() || 'Jabatan belum diisi'}
+                </p>
+                <div className="nt-profile-identity__badges">{verificationBadge}</div>
+              </div>
 
-              {/* Profile Info Section */}
-              <div className="profile-section">
-                <div className="d-flex align-items-center mb-4">
-                  <div className="section-icon bg-primary bg-opacity-10 text-primary me-3">
-                    <i className="bi bi-person"></i>
-                  </div>
-                  <div>
-                    <h6 className="fw-bold mb-0">Informasi Profil</h6>
-                    <small className="text-muted">Perbarui nama dan deskripsi akun Anda</small>
-                  </div>
-                </div>
+              <Button variant="secondary" icon="bi-camera" onClick={openPhotoDialog}>
+                Ganti foto
+              </Button>
+            </section>
 
-                <div className="mb-3">
-                  <label className="form-label fw-medium small">Nama Lengkap</label>
-                  <input
-                    type="text"
-                    className="form-control"
+            <div className="nt-profile-grid">
+              <ProfileCard
+                title="Informasi profil"
+                description="Nama dan detail yang tampil di ruang kerja kamu."
+              >
+                <form className="nt-profile-form" onSubmit={handleSaveProfile} noValidate>
+                  {profileAlert ? (
+                    <div className="nt-alert nt-alert--error" role="alert">
+                      <i className="bi bi-exclamation-circle" aria-hidden="true" />
+                      <span>{profileAlert}</span>
+                    </div>
+                  ) : null}
+
+                  <TextField
+                    label="Nama lengkap"
+                    id="nt-profile-name"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Masukkan nama lengkap"
+                    onChange={(event) => {
+                      touchedRef.current = true
+                      setName(event.target.value)
+                    }}
+                    error={profileErrors.name}
+                    autoComplete="name"
+                    placeholder="Nama lengkap kamu"
                   />
-                </div>
-                <div className="mb-3">
-                  <label className="form-label fw-medium small">Email</label>
-                  <input
+
+                  <TextField
+                    label="Email"
+                    id="nt-profile-email"
                     type="email"
-                    className="form-control"
-                    value={user?.email || ''}
+                    value={displayUser?.email ?? ''}
                     disabled
+                    hint="Email tidak dapat diubah."
                   />
-                  <small className="text-muted">Email tidak dapat diubah</small>
-                </div>
-                <div className="row g-3 mb-3">
-                  <div className="col-6">
-                    <label className="form-label fw-medium small">Jobdesc</label>
-                    <input
-                      type="text"
-                      className="form-control"
+
+                  <div className="nt-profile-form__row">
+                    <TextField
+                      label="Jabatan"
+                      id="nt-profile-jobdesc"
                       value={jobdesc}
-                      onChange={(e) => setJobdesc(e.target.value)}
-                      placeholder="Contoh: Programmer"
+                      onChange={(event) => {
+                        touchedRef.current = true
+                        setJobdesc(event.target.value)
+                      }}
+                      error={profileErrors.jobdesc}
+                      autoComplete="organization-title"
+                      placeholder="Contoh: Product Designer"
                     />
-                  </div>
-                  <div className="col-6">
-                    <label className="form-label fw-medium small">No. Telepon</label>
-                    <input
+
+                    <TextField
+                      label="No. telepon"
+                      id="nt-profile-phone"
                       type="tel"
-                      className="form-control"
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onChange={(event) => {
+                        touchedRef.current = true
+                        setPhone(event.target.value)
+                      }}
+                      error={profileErrors.phone}
+                      autoComplete="tel"
                       placeholder="081234567890"
                     />
                   </div>
-                </div>
-                <button
-                  className="btn btn-primary fw-medium"
-                  onClick={handleSaveProfile}
-                  disabled={isSaving}
-                >
-                  {isSaving ? (
-                    <>
-                      <span className="spinner-border spinner-border-sm me-2"></span>
-                      Menyimpan...
-                    </>
-                  ) : (
-                    <>
-                      <i className="bi bi-check2 me-1"></i>Simpan Perubahan
-                    </>
-                  )}
-                </button>
-              </div>
 
-              {/* Update Password Section */}
-              <div className="profile-section">
-                <div className="d-flex align-items-center mb-4">
-                  <div className="section-icon bg-warning bg-opacity-10 text-warning me-3">
-                    <i className="bi bi-lock"></i>
+                  <div className="nt-profile-form__actions">
+                    <Button type="submit" loading={isSaving} loadingText="Menyimpan…">
+                      Simpan perubahan
+                    </Button>
+                    {isProfileDirty ? (
+                      <>
+                        <Button type="button" variant="ghost" onClick={resetProfileForm} disabled={isSaving}>
+                          Batalkan
+                        </Button>
+                        <span className="nt-profile-form__dirty">Perubahan belum disimpan.</span>
+                      </>
+                    ) : null}
                   </div>
-                  <div>
-                    <h6 className="fw-bold mb-0">Ubah Password</h6>
-                    <small className="text-muted">Perbarui password untuk keamanan akun</small>
-                  </div>
-                </div>
+                </form>
+              </ProfileCard>
 
-                {/* Password Error/Success Messages */}
-                {passwordError && (
-                  <div className="alert alert-danger py-2 px-3 mb-3">
-                    <i className="bi bi-exclamation-circle me-2"></i>
-                    {passwordError}
-                  </div>
-                )}
-                {passwordSuccess && (
-                  <div className="alert alert-success py-2 px-3 mb-3">
-                    <i className="bi bi-check-circle me-2"></i>
-                    {passwordSuccess}
-                  </div>
-                )}
-
-                <div className="mb-3">
-                  <label className="form-label fw-medium small">Password Lama</label>
+              <ProfileCard
+                title="Keamanan"
+                description="Ganti password secara berkala untuk menjaga akun."
+              >
+                <form className="nt-profile-form" onSubmit={handleChangePassword} noValidate>
                   <input
-                    type="password"
-                    className="form-control"
-                    placeholder="Masukkan password lama"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    type="email"
+                    name="username"
+                    autoComplete="username"
+                    className="nt-sr-only"
+                    tabIndex={-1}
+                    aria-label="Email akun"
+                    value={displayUser?.email ?? ''}
+                    readOnly
                   />
-                </div>
-                <div className="row g-3 mb-3">
-                  <div className="col-6">
-                    <label className="form-label fw-medium small">Password Baru</label>
-                    <input
+
+                  {passwordAlert ? (
+                    <div className="nt-alert nt-alert--error" role="alert">
+                      <i className="bi bi-exclamation-circle" aria-hidden="true" />
+                      <span>{passwordAlert}</span>
+                    </div>
+                  ) : null}
+
+                  <TextField
+                    label="Password lama"
+                    id="nt-profile-current-password"
+                    type="password"
+                    passwordToggle
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                    error={passwordErrors.currentPassword}
+                    autoComplete="current-password"
+                    placeholder="Password saat ini"
+                  />
+
+                  <div className="nt-profile-form__row">
+                    <TextField
+                      label="Password baru"
+                      id="nt-profile-new-password"
                       type="password"
-                      className="form-control"
-                      placeholder="Minimal 8 karakter"
+                      passwordToggle
                       value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      error={passwordErrors.newPassword}
+                      hint="Minimal 8 karakter."
+                      autoComplete="new-password"
+                      placeholder="Password baru"
                     />
-                  </div>
-                  <div className="col-6">
-                    <label className="form-label fw-medium small">Konfirmasi Password</label>
-                    <input
+
+                    <TextField
+                      label="Konfirmasi password"
+                      id="nt-profile-confirm-password"
                       type="password"
-                      className="form-control"
-                      placeholder="Ulangi password baru"
+                      passwordToggle
                       value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      error={passwordErrors.confirmPassword}
+                      autoComplete="new-password"
+                      placeholder="Ulangi password baru"
                     />
                   </div>
-                </div>
-                <button
-                  className="btn btn-warning fw-medium"
-                  onClick={handleChangePassword}
-                  disabled={isChangingPassword}
-                >
-                  {isChangingPassword ? (
-                    <>
-                      <span className="spinner-border spinner-border-sm me-2"></span>
-                      Mengubah...
-                    </>
-                  ) : (
-                    <>
-                      <i className="bi bi-key me-1"></i>Ubah Password
-                    </>
-                  )}
-                </button>
-              </div>
 
-              {/* Account Info Section */}
-              <div className="profile-section">
-                <div className="d-flex align-items-center mb-4">
-                  <div className="section-icon bg-info bg-opacity-10 text-info me-3">
-                    <i className="bi bi-info-circle"></i>
+                  <div className="nt-profile-form__actions">
+                    <Button
+                      type="submit"
+                      variant="secondary"
+                      loading={isChangingPassword}
+                      loadingText="Mengubah…"
+                    >
+                      Ubah password
+                    </Button>
                   </div>
+                </form>
+              </ProfileCard>
+
+              <ProfileCard
+                title="Informasi akun"
+                description="Detail akun dan kapan terakhir diperbarui."
+              >
+                <dl className="nt-profile-account">
+                  <div className="nt-profile-account__row">
+                    <dt>Bergabung</dt>
+                    <dd>{formatLongDate(displayUser?.created_at) || '—'}</dd>
+                  </div>
+                  <div className="nt-profile-account__row">
+                    <dt>Terakhir diperbarui</dt>
+                    <dd>{formatLongDate(displayUser?.updated_at) || '—'}</dd>
+                  </div>
+                  <div className="nt-profile-account__row">
+                    <dt>Status email</dt>
+                    <dd>{displayUser?.email_verified_at ? 'Terverifikasi' : 'Belum terverifikasi'}</dd>
+                  </div>
+                  <div className="nt-profile-account__row">
+                    <dt>Metode masuk</dt>
+                    <dd>{displayUser?.google_id ? 'Google' : 'Email dan password'}</dd>
+                  </div>
+                </dl>
+              </ProfileCard>
+
+              <ProfileCard
+                title="Zona berbahaya"
+                description="Tindakan permanen pada akun kamu."
+                tone="danger"
+              >
+                <div className="nt-profile-danger">
                   <div>
-                    <h6 className="fw-bold mb-0">Informasi Akun</h6>
-                    <small className="text-muted">Detail akun dan aktivitas</small>
+                    <p className="nt-profile-danger__title">Hapus akun</p>
+                    <p className="nt-profile-danger__text">
+                      Menghapus akun akan menghilangkan seluruh target, tugas, dan catatan.
+                    </p>
                   </div>
+                  <Button variant="danger" disabled>
+                    Hapus akun
+                  </Button>
                 </div>
-
-                <div className="row g-3">
-                  <div className="col-6">
-                    <div className="p-3 bg-light rounded-3">
-                      <small className="text-muted d-block mb-1">Bergabung</small>
-                      <span className="fw-medium">{user?.created_at ? formatDate(user.created_at) : '-'}</span>
-                    </div>
-                  </div>
-                  <div className="col-6">
-                    <div className="p-3 bg-light rounded-3">
-                      <small className="text-muted d-block mb-1">Login Terakhir</small>
-                      <span className="fw-medium">{user?.updated_at ? formatDate(user.updated_at) : '-'}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Danger Zone */}
-              <div>
-                <div className="d-flex align-items-center mb-4">
-                  <div className="section-icon bg-danger bg-opacity-10 text-danger me-3">
-                    <i className="bi bi-exclamation-triangle"></i>
-                  </div>
-                  <div>
-                    <h6 className="fw-bold mb-0 text-danger">Zona Berbahaya</h6>
-                    <small className="text-muted">Tindakan permanen pada akun</small>
-                  </div>
-                </div>
-
-                <button
-                  className="btn btn-outline-danger fw-medium"
-                  disabled
-                  title="Fitur belum tersedia"
-                >
-                  <i className="bi bi-trash me-1"></i>Hapus Akun
-                </button>
-                <small className="text-muted d-block mt-2">Fitur hapus akun belum tersedia</small>
-              </div>
-
+                <p className="nt-profile-danger__note">Hapus akun belum tersedia.</p>
+              </ProfileCard>
             </div>
-
-          </div>
-        </div>
+          </>
+        )}
       </div>
 
-      {/* Change Photo Modal */}
-      <div className="modal fade" id="modalGantiFoto" tabIndex={-1} aria-hidden="true">
-        <div className="modal-dialog modal-dialog-centered">
-          <div className="modal-content border-0 shadow rounded-4">
-            <div className="modal-header border-0 pb-0">
-              <h5 className="modal-title fw-bold">Ganti Foto Profil</h5>
-              <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div className="modal-body p-4 text-center">
-              <div className="mb-4">
-                <img
-                  src={previewUrl || user?.photo || '/img/avatar.jpg'}
-                  alt="Foto Saat Ini"
-                  className="avatar-medium rounded-circle mb-3"
-                />
-                <p className="text-muted small mb-0">Foto saat ini</p>
-              </div>
+      <Dialog
+        open={photoOpen}
+        onClose={closePhotoDialog}
+        title="Ganti foto profil"
+        description="Foto ini tampil di topbar, sidebar, dan halaman profil."
+        size="sm"
+        closeOnBackdrop={!isUploading}
+        footer={
+          <>
+            <Button variant="ghost" onClick={closePhotoDialog} disabled={isUploading}>
+              Batal
+            </Button>
+            <Button
+              onClick={handleUploadPhoto}
+              loading={isUploading}
+              loadingText="Mengunggah…"
+              disabled={!selectedFile}
+              icon="bi-upload"
+            >
+              Unggah foto
+            </Button>
+          </>
+        }
+      >
+        <div className="nt-profile-photo">
+          <Avatar src={previewUrl || displayUser?.photo} name={displayUser?.name} size="xl" />
 
-              {uploadSuccess && (
-                <div className="alert alert-success py-2 px-3 mb-3">
-                  <i className="bi bi-check-circle me-2"></i>
-                  {uploadSuccess}
-                </div>
-              )}
-              {uploadError && (
-                <div className="alert alert-danger py-2 px-3 mb-3">
-                <i className="bi bi-exclamation-circle me-2"></i>
-                {uploadError}
-              </div>
-              )}
-              <hr />
-              <div className="mb-3 text-start">
-                <label className="form-label fw-medium small">Pilih Foto Baru</label>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="form-control"
-                  accept="image/*"
-                  onChange={handleFileChange}
-                />
-                <small className="text-muted">Format: JPG, PNG. Maksimal 5MB.</small>
-              </div>
-              <div className="d-grid">
-                <button
-                  type="button"
-                  className="btn btn-primary fw-medium"
-                  onClick={handleUploadPhoto}
-                  disabled={!selectedFile || isUploading}
-                >
-                  {isUploading ? (
-                    <>
-                      <span className="spinner-border spinner-border-sm me-2"></span>
-                      Mengupload...
-                    </>
-                  ) : (
-                    <>
-                      <i className="bi bi-upload me-1"></i>
-                      Upload Foto
-                    </>
-                  )}
-                </button>
-              </div>
+          <input
+            ref={fileInputRef}
+            id="nt-profile-photo-input"
+            type="file"
+            accept="image/*"
+            className="nt-sr-only"
+            onChange={handleFileChange}
+            tabIndex={-1}
+          />
+
+          <Button
+            type="button"
+            variant="secondary"
+            icon="bi-image"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isUploading}
+          >
+            Pilih foto
+          </Button>
+
+          <p className="nt-profile-photo__filename">
+            {selectedFile
+              ? `${selectedFile.name} · ${formatFileSize(selectedFile.size)}`
+              : 'Belum ada file dipilih.'}
+          </p>
+          <p className="nt-field-hint">JPG atau PNG. Maksimal 5 MB.</p>
+
+          {photoError ? (
+            <div className="nt-alert nt-alert--error" role="alert">
+              <i className="bi bi-exclamation-circle" aria-hidden="true" />
+              <span>{photoError}</span>
             </div>
-          </div>
+          ) : null}
         </div>
-      </div>
+      </Dialog>
     </MainLayout>
   )
 }

@@ -6,7 +6,7 @@ export interface Target {
   description: string | null
   start_date: string | null
   deadline: string | null
-  status: 'pending' | 'in_progress' | 'done'
+  status: 'pending' | 'in_progress' | 'completed'
   is_archived: boolean
   created_at: string
   updated_at: string
@@ -27,12 +27,12 @@ export interface TargetRequest {
   description?: string
   start_date?: string
   deadline?: string
-  status?: 'pending' | 'in_progress' | 'done'
+  status?: 'pending' | 'in_progress' | 'completed'
 }
 
 // Target Status Update
 export interface TargetStatusRequest {
-  status: 'pending' | 'in_progress' | 'done'
+  status: 'pending' | 'in_progress' | 'completed'
 }
 
 // Target Response

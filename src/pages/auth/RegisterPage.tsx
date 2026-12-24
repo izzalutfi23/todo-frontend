@@ -1,14 +1,26 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AuthLayout from '../../components/auth/AuthLayout'
+import Button from '../../components/ui/Button'
+import TextField from '../../components/ui/TextField'
 import { authService } from '../../services/auth'
+import { getApiError, getFieldErrors } from '../../utils/apiError'
+import { isValidEmail, passwordMessage, requiredMessage } from '../../utils/validation'
+
+interface FieldErrors {
+  name?: string
+  email?: string
+  password?: string
+  phone?: string
+}
 
 export default function RegisterPage() {
   const navigate = useNavigate()
   const [isLoading, setIsLoading] = useState(false)
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
 
-  // Form states
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [jobdesc, setJobdesc] = useState('')
@@ -19,41 +31,58 @@ export default function RegisterPage() {
     document.title = 'NextTask | Daftar Akun'
   }, [])
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
     setError('')
+
+    const nextErrors: FieldErrors = {}
+    if (!name.trim()) nextErrors.name = requiredMessage('Nama lengkap')
+    if (!email.trim()) nextErrors.email = requiredMessage('Email')
+    else if (!isValidEmail(email)) nextErrors.email = 'Format email belum benar.'
+    const passwordError = passwordMessage(password)
+    if (passwordError) nextErrors.password = passwordError
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      return
+    }
+
+    setFieldErrors({})
     setIsLoading(true)
 
     try {
       const response = await authService.register({
-        name,
-        email,
+        name: name.trim(),
+        email: email.trim(),
         password,
-        jobdesc: jobdesc || undefined,
-        phone: phone || undefined,
+        jobdesc: jobdesc.trim() || undefined,
+        phone: phone.trim() || undefined,
       })
 
-      // Save token and user to localStorage
-      localStorage.setItem('token', response.data.access_token)
-      localStorage.setItem('user', JSON.stringify(response.data.user))
-
-      // Redirect to login page with success message
+      // Sengaja tidak menyimpan token di sini.
+      // Sesi baru dibuat setelah pengguna login secara sah.
       navigate('/login', {
         state: {
           registered: true,
-          email: email,
+          email: email.trim(),
+          message:
+            response.message ||
+            'Akun berhasil dibuat. Cek email kamu untuk verifikasi sebelum masuk.',
         },
       })
-    } catch (err: unknown) {
-      const axiosError = err as { response?: { data?: { message?: string; data?: Record<string, string[]> } } }
-      const responseData = axiosError.response?.data
+    } catch (err) {
+      const apiFieldErrors = getFieldErrors(err)
+      const mapped: FieldErrors = {}
 
-      if (responseData?.data) {
-        // Validation errors
-        const validationErrors = Object.values(responseData.data).flat()
-        setError(validationErrors[0] || 'Validasi gagal')
+      if (apiFieldErrors.name) mapped.name = apiFieldErrors.name
+      if (apiFieldErrors.email) mapped.email = apiFieldErrors.email
+      if (apiFieldErrors.password) mapped.password = apiFieldErrors.password
+      if (apiFieldErrors.phone) mapped.phone = apiFieldErrors.phone
+
+      if (Object.keys(mapped).length > 0) {
+        setFieldErrors(mapped)
       } else {
-        setError(responseData?.message || 'Registrasi gagal. Silakan coba lagi.')
+        setError(getApiError(err, 'Pendaftaran gagal. Coba lagi.'))
       }
     } finally {
       setIsLoading(false)
@@ -61,139 +90,134 @@ export default function RegisterPage() {
   }
 
   const handleGoogleLogin = async () => {
+    setError('')
+    setIsGoogleLoading(true)
     try {
       const response = await authService.googleRedirect()
       window.location.href = response.data.redirect_url
     } catch (err) {
-      setError('Gagal redirect ke Google. Silakan coba lagi.')
+      setError(getApiError(err, 'Gagal membuka Google. Coba lagi.'))
+      setIsGoogleLoading(false)
     }
   }
 
   return (
     <AuthLayout maxWidth={480}>
-      <div className="text-center mb-4">
-        <h5 className="fw-bold">Buat Akun Baru</h5>
-        <p className="text-muted small mb-0">Mulai kelola tugas dan target Anda hari ini.</p>
-      </div>
+      <header className="nt-auth-header">
+        <span className="nt-auth-eyebrow">
+          <i className="bi bi-person-plus" aria-hidden="true" />
+          Daftar
+        </span>
+        <h1 className="nt-auth-title">Buat akun baru</h1>
+        <p className="nt-auth-subtitle">Mulai kelola target, tugas, dan catatan dalam satu tempat.</p>
+      </header>
 
-      {error && (
-        <div className="alert alert-danger py-2 px-3 mb-3">
-          <i className="bi bi-exclamation-circle me-2"></i>
-          {error}
+      {error ? (
+        <div className="nt-alert nt-alert--error nt-auth-alert" role="alert">
+          <i className="bi bi-exclamation-circle" aria-hidden="true" />
+          <span>{error}</span>
         </div>
-      )}
+      ) : null}
 
-      <form onSubmit={handleSubmit}>
-        <div className="mb-3">
-          <label htmlFor="name" className="form-label fw-medium small">
-            Nama Lengkap
-          </label>
-          <input
-            type="text"
-            className="form-control form-control-lg fs-6"
-            id="name"
-            placeholder="Masukkan nama lengkap"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
+      <form className="nt-auth-form" onSubmit={handleSubmit} noValidate>
+        <TextField
+          label="Nama lengkap"
+          placeholder="Nama kamu"
+          autoComplete="name"
+          icon="bi-person"
+          value={name}
+          onChange={(event) => {
+            setName(event.target.value)
+            if (fieldErrors.name) setFieldErrors((current) => ({ ...current, name: undefined }))
+          }}
+          error={fieldErrors.name}
+        />
+
+        <TextField
+          label="Alamat email"
+          type="email"
+          placeholder="contoh@email.com"
+          autoComplete="email"
+          inputMode="email"
+          icon="bi-envelope"
+          value={email}
+          onChange={(event) => {
+            setEmail(event.target.value)
+            if (fieldErrors.email) setFieldErrors((current) => ({ ...current, email: undefined }))
+          }}
+          error={fieldErrors.email}
+        />
+
+        <div className="nt-auth-row">
+          <TextField
+            label="Pekerjaan"
+            placeholder="Contoh: Programmer"
+            autoComplete="organization-title"
+            icon="bi-briefcase"
+            value={jobdesc}
+            onChange={(event) => setJobdesc(event.target.value)}
+          />
+
+          <TextField
+            label="No. HP"
+            type="tel"
+            placeholder="081234567890"
+            autoComplete="tel"
+            inputMode="tel"
+            icon="bi-phone"
+            value={phone}
+            onChange={(event) => {
+              setPhone(event.target.value)
+              if (fieldErrors.phone) {
+                setFieldErrors((current) => ({ ...current, phone: undefined }))
+              }
+            }}
+            error={fieldErrors.phone}
+            hint="Opsional."
           />
         </div>
 
-        <div className="mb-3">
-          <label htmlFor="email" className="form-label fw-medium small">
-            Alamat Email
-          </label>
-          <input
-            type="email"
-            className="form-control form-control-lg fs-6"
-            id="email"
-            placeholder="contoh@email.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
+        <TextField
+          label="Password"
+          type="password"
+          placeholder="Buat password"
+          autoComplete="new-password"
+          icon="bi-lock"
+          passwordToggle
+          value={password}
+          onChange={(event) => {
+            setPassword(event.target.value)
+            if (fieldErrors.password) {
+              setFieldErrors((current) => ({ ...current, password: undefined }))
+            }
+          }}
+          error={fieldErrors.password}
+          hint="Minimal 8 karakter."
+        />
 
-        <div className="row">
-          <div className="col-md-6 mb-3">
-            <label htmlFor="jobdesc" className="form-label fw-medium small">
-              Pekerjaan (Jobdesc)
-            </label>
-            <input
-              type="text"
-              className="form-control form-control-lg fs-6"
-              id="jobdesc"
-              placeholder="Contoh: Programmer"
-              value={jobdesc}
-              onChange={(e) => setJobdesc(e.target.value)}
-            />
-          </div>
-          <div className="col-md-6 mb-3">
-            <label htmlFor="phone" className="form-label fw-medium small">
-              No. HP (WhatsApp)
-            </label>
-            <input
-              type="tel"
-              className="form-control form-control-lg fs-6"
-              id="phone"
-              placeholder="081234567890"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="mb-3">
-          <label htmlFor="password" className="form-label fw-medium small mb-0">
-            Password
-          </label>
-          <input
-            type="password"
-            className="form-control form-control-lg fs-6 mt-1"
-            id="password"
-            placeholder="Buat password minimal 8 karakter"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={8}
-          />
-        </div>
-
-        <div className="d-grid gap-2 mt-4">
-          <button type="submit" className="btn btn-primary btn-lg fs-6 fw-medium" disabled={isLoading}>
-            {isLoading ? (
-              <>
-                <span className="spinner-border spinner-border-sm me-2"></span>
-                Memuat...
-              </>
-            ) : (
-              'Daftar Akun'
-            )}
-          </button>
-        </div>
+        <Button type="submit" size="lg" fullWidth loading={isLoading} loadingText="Membuat akun…">
+          Daftar akun
+        </Button>
       </form>
 
-      <div className="divider text-muted small fw-medium">ATAU</div>
+      <div className="nt-auth-divider">atau</div>
 
-      <div className="d-grid gap-2">
-        <button
-          type="button"
-          className="btn btn-outline-dark btn-lg fs-6 d-flex align-items-center justify-content-center gap-2"
-          onClick={handleGoogleLogin}
-        >
-          <i className="bi bi-google text-danger"></i>
-          Daftar dengan Google
-        </button>
-      </div>
+      <Button
+        type="button"
+        variant="google"
+        size="lg"
+        fullWidth
+        loading={isGoogleLoading}
+        loadingText="Membuka Google…"
+        onClick={handleGoogleLogin}
+      >
+        <i className="bi bi-google" aria-hidden="true" />
+        Daftar dengan Google
+      </Button>
 
-      <div className="text-center mt-4 pt-2">
-        <p className="text-muted small mb-0">
-          Sudah punya akun?{' '}
-          <Link to="/login" className="text-primary fw-medium text-decoration-none">
-            Masuk di sini
-          </Link>
-        </p>
-      </div>
+      <p className="nt-auth-footer">
+        Sudah punya akun? <Link to="/login">Masuk di sini</Link>
+      </p>
     </AuthLayout>
   )
 }

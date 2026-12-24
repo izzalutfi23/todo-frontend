@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useState, useEffect, type ReactNode } from 'react'
 import type { User } from '../types/auth'
 import { authService } from '../services/auth'
 
@@ -13,24 +13,25 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+function readStoredUser(): User | null {
+  const storedUser = localStorage.getItem('user')
+  if (!storedUser || storedUser === 'undefined' || storedUser === 'null') {
+    return null
+  }
 
-  // Check stored user on mount
-  useEffect(() => {
-    const storedUser = localStorage.getItem('user')
-    if (storedUser && storedUser !== 'undefined' && storedUser !== 'null') {
-      try {
-        setUser(JSON.parse(storedUser))
-      } catch {
-        // Invalid JSON, clear localStorage
-        localStorage.removeItem('user')
-        localStorage.removeItem('token')
-      }
-    }
-    setIsLoading(false)
-  }, [])
+  try {
+    return JSON.parse(storedUser) as User
+  } catch {
+    localStorage.removeItem('user')
+    localStorage.removeItem('token')
+    return null
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  // Sesi dibaca sinkron saat pertama render supaya tidak ada flash halaman login.
+  const [user, setUser] = useState<User | null>(readStoredUser)
+  const isLoading = false
 
   // Listen for custom auth change event (for Google OAuth callback)
   useEffect(() => {
@@ -78,10 +79,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   // Update user (pakai di ProfilePage untuk update photo)
-  const updateUser = (newUser: User) => {
+  const updateUser = useCallback((newUser: User) => {
     setUser(newUser)
     localStorage.setItem('user', JSON.stringify(newUser))
-  }
+  }, [])
 
   return (
     <AuthContext.Provider
@@ -99,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext)
   if (context === undefined) {

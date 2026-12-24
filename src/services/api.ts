@@ -29,8 +29,10 @@ api.interceptors.response.use(
       // Unauthorized - clear token
       localStorage.removeItem('token')
       localStorage.removeItem('user')
-      // Redirect to login if not already there
-      if (window.location.pathname !== '/login') {
+      // Redirect to login, kecuali sedang di halaman auth yang menangani
+      // error sendiri (login & callback Google).
+      const path = window.location.pathname
+      if (path !== '/login' && path !== '/auth/callback') {
         window.location.href = '/login'
       }
     }

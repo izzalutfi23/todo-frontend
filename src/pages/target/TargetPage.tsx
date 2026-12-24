@@ -1,551 +1,420 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'react-toastify'
 import MainLayout from '../../components/layout/MainLayout'
+import Button from '../../components/ui/Button'
+import EmptyState from '../../components/ui/EmptyState'
+import Skeleton from '../../components/ui/Skeleton'
+import TargetCard from '../../components/target/TargetCard'
+import TargetDetailDrawer from '../../components/target/TargetDetailDrawer'
+import TargetFormDialog from '../../components/target/TargetFormDialog'
+import DeleteTargetDialog from '../../components/target/DeleteTargetDialog'
+import ArchiveDrawer from '../../components/target/ArchiveDrawer'
 import { targetService } from '../../services/target'
+import { getApiError } from '../../utils/apiError'
 import type { Target } from '../../types/target'
-import { showToast } from '../../utils/toast'
 
-const formatDate = (dateString: string | null): string | null => {
-  if (!dateString) return null
-  const date = new Date(dateString)
-  return date.toLocaleDateString('id-ID', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
+type SortOption = 'deadline' | 'newest' | 'title'
+type StatusFilter = 'all' | Target['status']
+
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: 'all', label: 'Semua' },
+  { value: 'pending', label: 'Menunggu' },
+  { value: 'in_progress', label: 'Berjalan' },
+  { value: 'completed', label: 'Selesai' },
+]
+
+interface FormState {
+  mode: 'create' | 'edit'
+  target?: Target
 }
 
-const cleanupBackdrop = () => {
-  const backdrops = document.querySelectorAll('.modal-backdrop')
-  backdrops.forEach((backdrop) => backdrop.remove())
-  document.body.classList.remove('modal-open')
-  document.body.style.removeProperty('overflow')
-  document.body.style.removeProperty('padding-right')
-}
-
-const closeModal = (modalId: string) => {
-  const modalElement = document.getElementById(modalId)
-  if (modalElement) {
-    const modalInstance = window.bootstrap?.Modal.getInstance(modalElement)
-    if (modalInstance) {
-      modalInstance.hide()
-    } else {
-      const closeBtn = modalElement.querySelector('[data-bs-dismiss="modal"]')
-      if (closeBtn instanceof HTMLElement) {
-        closeBtn.click()
-      }
-    }
-    setTimeout(() => {
-      cleanupBackdrop()
-    }, 150)
-  }
-}
-
-// ============================================================================
-// Target Card Component
-// ============================================================================
-
-interface TargetCardProps {
-  target: Target
-  onEdit: (target: Target) => void
-  onDelete: (target: Target) => void
-  onArchive: (target: Target) => void
-}
-
-const TargetCard: React.FC<TargetCardProps> = ({ target, onEdit, onDelete, onArchive }) => {
-  const getStatusBadge = () => {
-    switch (target.status) {
-      case 'done':
-        return { class: 'bg-success text-white', text: 'Done' }
-      case 'in_progress':
-        return { class: 'bg-primary', text: 'In Progress' }
-      default:
-        return { class: 'bg-warning text-dark', text: 'Pending' }
-    }
-  }
-
-  const statusBadge = getStatusBadge()
+function TargetIntro({
+  total,
+  loadedCount,
+  inProgress,
+  done,
+  actions,
+}: {
+  total: number
+  loadedCount: number
+  inProgress: number
+  done: number
+  actions?: { onArchive: () => void; onCreate: () => void }
+}) {
+  const summary =
+    total === 0
+      ? 'Belum ada target. Mulai dari satu arah kerja yang jelas.'
+      : total === loadedCount
+        ? `${total} target · ${inProgress} berjalan · ${done} selesai.`
+        : `${total} target di ruang kerja ini.`
 
   return (
-    <div className="card border-0 shadow-sm target-card h-100">
-      <div className="card-body p-4">
-        <div className="d-flex justify-content-between align-items-start mb-2">
-          <span className={`badge fw-medium rounded-pill px-3 py-2 ${statusBadge.class}`}>
-            {statusBadge.text}
-          </span>
+    <section className="nt-target-intro" aria-label="Ringkasan target">
+      <div>
+        <h2 className="nt-target-intro__title">Arah kerja</h2>
+        <p className="nt-target-intro__subtitle">{summary}</p>
+      </div>
 
-          {/* Dropdown Menu */}
-          <div className="dropdown">
-            <button
-              className="btn btn-sm text-muted p-0"
-              type="button"
-              data-bs-toggle="dropdown"
-            >
-              <i className="bi bi-three-dots-vertical"></i>
-            </button>
-            <ul className="dropdown-menu dropdown-menu-end shadow-sm border-0 small">
-              <li>
-                <button
-                  className="dropdown-item"
-                  data-bs-toggle="modal"
-                  data-bs-target="#modalEditTarget"
-                  onClick={() => onEdit(target)}
-                >
-                  <i className="bi bi-pencil me-2"></i>Edit
-                </button>
-              </li>
-              <li>
-                <button className="dropdown-item" onClick={() => onArchive(target)}>
-                  <i className="bi bi-archive me-2"></i>Arsipkan
-                </button>
-              </li>
-              <li><hr className="dropdown-divider" /></li>
-              <li>
-                <button
-                  className="dropdown-item text-danger"
-                  data-bs-toggle="modal"
-                  data-bs-target="#modalHapusTarget"
-                  onClick={() => onDelete(target)}
-                >
-                  <i className="bi bi-trash me-2"></i>Hapus
-                </button>
-              </li>
-            </ul>
-          </div>
+      {actions ? (
+        <div className="nt-target-intro__actions">
+          <Button variant="ghost" icon="bi-archive" onClick={actions.onArchive}>
+            Arsip
+          </Button>
+          <Button icon="bi-plus-lg" onClick={actions.onCreate}>
+            Tambah target
+          </Button>
         </div>
+      ) : null}
+    </section>
+  )
+}
 
-        <h5 className="fw-bold mt-3 mb-2 text-dark">{target.title}</h5>
-        <p className="text-muted small mb-4">{target.description || 'Tidak ada deskripsi'}</p>
-
-        <div className="d-flex justify-content-between align-items-center mt-auto pt-3 border-top">
-          <div className="small text-muted">
-            {target.start_date && target.deadline ? (
-              <>
-                <i className="bi bi-calendar-event me-1"></i>
-                {formatDate(target.start_date)} - {formatDate(target.deadline)}
-              </>
-            ) : target.start_date ? (
-              <>
-                <i className="bi bi-calendar-event me-1"></i>
-                Mulai: {formatDate(target.start_date)}
-              </>
-            ) : target.deadline ? (
-              <>
-                <i className="bi bi-calendar-check me-1"></i>
-                Deadline: {formatDate(target.deadline)}
-              </>
-            ) : (
-              <span className="text-muted">Tidak ada deadline</span>
-            )}
-          </div>
-        </div>
+function TargetSkeleton() {
+  return (
+    <div className="nt-target-skeleton" aria-busy="true">
+      <span className="nt-sr-only" role="status">
+        Memuat target…
+      </span>
+      <Skeleton width="100%" height="54px" radius="14px" />
+      <div className="nt-target-grid">
+        {[0, 1, 2, 3, 4, 5].map((item) => (
+          <Skeleton key={item} width="100%" height="196px" radius="16px" />
+        ))}
       </div>
     </div>
   )
 }
 
-// ============================================================================
-// Archive Modal Component
-// ============================================================================
+function TargetToolbar({
+  query,
+  onQueryChange,
+  status,
+  onStatusChange,
+  sort,
+  onSortChange,
+}: {
+  query: string
+  onQueryChange: (value: string) => void
+  status: StatusFilter
+  onStatusChange: (value: StatusFilter) => void
+  sort: SortOption
+  onSortChange: (value: SortOption) => void
+}) {
+  const searchRef = useRef<HTMLInputElement>(null)
 
-interface ArchiveModalProps {
-  archivedTargets: Target[]
-  isLoading: boolean
-  hasMore: boolean
-  onUnarchive: (target: Target) => void
-  onLoadMore: () => void
-}
-
-const ArchiveModal: React.FC<ArchiveModalProps> = ({
-  archivedTargets,
-  isLoading,
-  hasMore,
-  onUnarchive,
-  onLoadMore,
-}) => (
-  <div className="modal fade" id="modalArchive" tabIndex={-1} aria-hidden="true">
-    <div className="modal-dialog modal-dialog-centered modal-lg">
-      <div className="modal-content border-0 shadow rounded-4">
-        <div className="modal-header border-0 pb-0">
-          <h5 className="modal-title fw-bold">
-            <i className="bi bi-archive me-2"></i>
-            Target Diarsipkan
-          </h5>
-          <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div className="modal-body p-4">
-          {isLoading && archivedTargets.length === 0 ? (
-            <div className="text-center py-4">
-              <div className="spinner-border text-primary mb-3" role="status">
-                <span className="visually-hidden">Loading...</span>
-              </div>
-              <p className="text-muted mb-0">Memuat...</p>
-            </div>
-          ) : archivedTargets.length === 0 ? (
-            <div className="text-center py-5">
-              <div className="text-muted mb-3">
-                <i className="bi bi-inbox" style={{ fontSize: '4rem' }}></i>
-              </div>
-              <h6 className="text-muted">Tidak ada target diarsipkan</h6>
-              <p className="text-muted small">Target yang diarsipkan akan muncul di sini</p>
-            </div>
-          ) : (
-            <>
-              <div className="list-group">
-                {archivedTargets.map((target) => (
-                  <div
-                    key={target.id}
-                    className="list-group-item d-flex justify-content-between align-items-center border-0 border-bottom px-0"
-                  >
-                    <div>
-                      <h6 className="mb-1 text-decoration-line-through text-muted">{target.title}</h6>
-                      <small className="text-muted">
-                        Diarsipkan {formatDate(target.updated_at)}
-                      </small>
-                    </div>
-                    <button className="btn btn-sm btn-outline-primary" onClick={() => onUnarchive(target)}>
-                      <i className="bi bi-arrow-counterclockwise me-1"></i>
-                      Kembalikan
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* Load More Button */}
-              {hasMore && (
-                <div className="text-center mt-3">
-                  <button
-                    className="btn btn-outline-primary btn-sm"
-                    onClick={onLoadMore}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? (
-                      <>
-                        <span className="spinner-border spinner-border-sm me-2"></span>
-                        Memuat...
-                      </>
-                    ) : (
-                      <>
-                        <i className="bi bi-arrow-down me-1"></i>
-                        Muat Lebih
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+  return (
+    <section className="nt-target-toolbar" aria-label="Cari dan filter target">
+      <div className="nt-target-search">
+        <i className="bi bi-search" aria-hidden="true" />
+        <input
+          ref={searchRef}
+          type="search"
+          className="nt-target-search__input"
+          placeholder="Cari judul atau deskripsi"
+          aria-label="Cari target"
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+        />
+        {query ? (
+          <button
+            type="button"
+            className="nt-target-search__clear"
+            aria-label="Bersihkan pencarian"
+            onClick={() => {
+              onQueryChange('')
+              searchRef.current?.focus()
+            }}
+          >
+            <i className="bi bi-x-lg" aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
-    </div>
-  </div>
-)
 
-// ============================================================================
-// Main Component
-// ============================================================================
+      <div className="nt-target-filters" role="group" aria-label="Filter status target">
+        {STATUS_FILTERS.map((filter) => (
+          <button
+            key={filter.value}
+            type="button"
+            className={`nt-target-filter${status === filter.value ? ' is-active' : ''}`}
+            aria-pressed={status === filter.value}
+            onClick={() => onStatusChange(filter.value)}
+          >
+            {filter.label}
+          </button>
+        ))}
+      </div>
+
+      <label className="nt-target-sort">
+        <span className="nt-target-sort__label">Urutkan</span>
+        <select
+          className="nt-target-sort__select"
+          value={sort}
+          onChange={(event) => onSortChange(event.target.value as SortOption)}
+        >
+          <option value="deadline">Tenggat terdekat</option>
+          <option value="newest">Terbaru</option>
+          <option value="title">Judul A–Z</option>
+        </select>
+      </label>
+    </section>
+  )
+}
 
 export default function TargetPage() {
   const [targets, setTargets] = useState<Target[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [error, setError] = useState('')
-  const [isSaving, setIsSaving] = useState(false)
+  const [reloadToken, setReloadToken] = useState(0)
 
-  // Pagination state
   const [page, setPage] = useState(1)
-  const [hasMore, setHasMore] = useState(true)
+  const [perPage, setPerPage] = useState(6)
+  const [hasMore, setHasMore] = useState(false)
   const [total, setTotal] = useState(0)
 
-  // Archive modal state
-  const [archivedTargets, setArchivedTargets] = useState<Target[]>([])
-  const [isLoadingArchive, setIsLoadingArchive] = useState(false)
-  const [archivedPage, setArchivedPage] = useState(1)
-  const [archivedHasMore, setArchivedHasMore] = useState(true)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<StatusFilter>('all')
+  const [sort, setSort] = useState<SortOption>('deadline')
 
-  // Form states
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    start_date: '',
-    deadline: '',
-    status: 'pending' as Target['status'],
-  })
-  const [editingTarget, setEditingTarget] = useState<Target | null>(null)
-  const [deletingTarget, setDeletingTarget] = useState<Target | null>(null)
+  const [detail, setDetail] = useState<Target | null>(null)
+  const [form, setForm] = useState<FormState | null>(null)
+  const [deleting, setDeleting] = useState<Target | null>(null)
+  const [archiveOpen, setArchiveOpen] = useState(false)
 
-  // Initial load
   useEffect(() => {
     document.title = 'NextTask | Target'
-    setPage(1)
-    fetchTargets(1)
-  }, [])
 
-  // Fetch targets
-  const fetchTargets = async (pageNum: number = 1) => {
-    if (pageNum === 1) {
-      setIsLoading(true)
-    } else {
-      setIsLoadingMore(true)
-    }
-    setError('')
+    let cancelled = false
 
-    try {
-      const response = await targetService.getTargets(pageNum)
+    // Ditunda satu tick agar pemuatan data tidak memicu cascading render.
+    const timer = window.setTimeout(() => {
+      const load = async () => {
+        try {
+          const response = await targetService.getTargets(1)
+          if (cancelled) return
 
-      if (pageNum === 1) {
-        setTargets(response.data)
-      } else {
-        setTargets((prev) => [...prev, ...response.data])
+          setTargets(response.data)
+          setPage(1)
+          setPerPage(response.pagination?.per_page ?? 6)
+          setHasMore(response.pagination ? 1 < response.pagination.last_page : false)
+          setTotal(response.pagination?.total ?? response.data.length)
+          setError('')
+        } catch (err) {
+          if (cancelled) return
+          setError(getApiError(err, 'Gagal memuat target. Coba lagi.'))
+        } finally {
+          if (!cancelled) setIsLoading(false)
+        }
       }
 
-      setPage(pageNum)
-      setHasMore(response.pagination ? pageNum < response.pagination.last_page : false)
-      setTotal(response.pagination?.total || 0)
-    } catch (err: unknown) {
-      const errorMsg = (err as { message?: string })?.message || 'Gagal memuat target'
-      setError(errorMsg)
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
+      void load()
+    }, 0)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [reloadToken])
+
+  const visibleTargets = useMemo(() => {
+    const term = query.trim().toLowerCase()
+
+    const filtered = targets.filter((target) => {
+      const matchesStatus = status === 'all' || target.status === status
+      const matchesQuery =
+        !term ||
+        target.title.toLowerCase().includes(term) ||
+        (target.description ?? '').toLowerCase().includes(term)
+
+      return matchesStatus && matchesQuery
+    })
+
+    return [...filtered].sort((a, b) => {
+      if (sort === 'title') {
+        return a.title.localeCompare(b.title, 'id', { sensitivity: 'base' })
+      }
+
+      if (sort === 'newest') {
+        const diff = new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        return diff !== 0 ? diff : b.id - a.id
+      }
+
+      if (!a.deadline && !b.deadline) return b.id - a.id
+      if (!a.deadline) return 1
+      if (!b.deadline) return -1
+
+      const diff = new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
+      return diff !== 0 ? diff : b.id - a.id
+    })
+  }, [targets, query, status, sort])
+
+  const isFiltering = query.trim().length > 0 || status !== 'all' || sort !== 'deadline'
+
+  const resetFilters = () => {
+    setQuery('')
+    setStatus('all')
+    setSort('deadline')
+  }
+
+  const handleLoadMore = async () => {
+    if (isLoadingMore || !hasMore) return
+    setIsLoadingMore(true)
+
+    try {
+      const nextPage = page + 1
+      const response = await targetService.getTargets(nextPage)
+
+      setTargets((current) => {
+        const known = new Set(current.map((item) => item.id))
+        return [...current, ...response.data.filter((item) => !known.has(item.id))]
+      })
+      setPage(nextPage)
+      setPerPage(response.pagination?.per_page ?? perPage)
+      setHasMore(response.pagination ? nextPage < response.pagination.last_page : false)
+      setTotal(response.pagination?.total ?? total)
+    } catch (err) {
+      toast.error(getApiError(err, 'Gagal memuat target berikutnya. Coba lagi.'))
     } finally {
-      setIsLoading(false)
       setIsLoadingMore(false)
     }
   }
 
-  // Silent fetch for background sync (no loading state)
-  const fetchTargetsSilent = async () => {
-    try {
-      const response = await targetService.getTargets(1)
-      setTargets(response.data)
-      setPage(1)
-      setHasMore(response.pagination ? 1 < response.pagination.last_page : false)
-      setTotal(response.pagination?.total || 0)
-    } catch {
-      // Silent fail
-    }
-  }
-
-  // Handle load more
-  const handleLoadMore = () => {
-    if (!isLoadingMore && hasMore) {
-      fetchTargets(page + 1)
-    }
-  }
-
-  // Fetch archived targets
-  const fetchArchivedTargets = async (pageNum: number = 1) => {
-    if (pageNum === 1) {
-      setIsLoadingArchive(true)
+  const handleSaved = (saved: Target, mode: 'create' | 'edit') => {
+    if (mode === 'edit') {
+      setTargets((current) => current.map((item) => (item.id === saved.id ? saved : item)))
+      setDetail((current) => (current && current.id === saved.id ? saved : current))
+      return
     }
 
-    try {
-      const response = await targetService.getArchivedTargets(pageNum)
-
-      if (pageNum === 1) {
-        setArchivedTargets(response.data)
-      } else {
-        setArchivedTargets((prev) => [...prev, ...response.data])
-      }
-
-      setArchivedPage(pageNum)
-      setArchivedHasMore(response.pagination ? pageNum < response.pagination.last_page : false)
-    } catch (err: unknown) {
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    } finally {
-      setIsLoadingArchive(false)
-    }
+    setTargets((current) => [saved, ...current])
+    const nextTotal = total + 1
+    setTotal(nextTotal)
+    setHasMore(nextTotal > page * perPage)
   }
 
-  // Load more archived
-  const loadMoreArchived = () => {
-    if (!isLoadingArchive && archivedHasMore) {
-      fetchArchivedTargets(archivedPage + 1)
-    }
+  const handleTargetUpdated = (updated: Target) => {
+    setTargets((current) => current.map((item) => (item.id === updated.id ? updated : item)))
+    setDetail((current) => (current && current.id === updated.id ? updated : current))
   }
 
-  // Open archive modal
-  const openArchiveModal = () => {
-    setArchivedPage(1)
-    setArchivedHasMore(true)
-    fetchArchivedTargets(1)
-  }
-
-  // Handle create target
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsSaving(true)
-
-    try {
-      const response = await targetService.createTarget({
-        title: formData.title,
-        description: formData.description || undefined,
-        start_date: formData.start_date || undefined,
-        deadline: formData.deadline || undefined,
-        status: formData.status,
-      })
-
-      // Optimistic update - prepend (silent fetch akan handle pagination)
-      setTargets((prev) => [response.data, ...prev])
-      setTotal((prev) => prev + 1)
-
-      resetForm()
-      closeModal('modalTambahTarget')
-      cleanupBackdrop()
-      showToast.targetCreated()
-
-      // Silent fetch untuk sinkronisasi
-      fetchTargetsSilent()
-    } catch (err: unknown) {
-      closeModal('modalTambahTarget')
-      cleanupBackdrop()
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  // Handle edit target
-  const handleEdit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!editingTarget) return
-
-    setIsSaving(true)
-
-    try {
-      const response = await targetService.updateTarget(editingTarget.id, {
-        title: formData.title,
-        description: formData.description || undefined,
-        start_date: formData.start_date || undefined,
-        deadline: formData.deadline || undefined,
-        status: formData.status,
-      })
-
-      // Optimistic update
-      setTargets((prev) => prev.map((t) => (t.id === editingTarget.id ? response.data : t)))
-
-      resetForm()
-      closeModal('modalEditTarget')
-      cleanupBackdrop()
-      showToast.targetUpdated()
-
-      // Silent fetch untuk sinkronisasi
-      fetchTargetsSilent()
-    } catch (err: unknown) {
-      closeModal('modalEditTarget')
-      cleanupBackdrop()
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  // Handle archive
-  const handleArchive = async (target: Target) => {
-    try {
-      await targetService.archiveTarget(target.id)
-
-      // Optimistic update
-      setTargets((prev) => prev.filter((t) => t.id !== target.id))
-      setTotal((prev) => Math.max(0, prev - 1))
-
-      showToast.targetArchived()
-
-      // Silent fetch untuk sinkronisasi
-      fetchTargetsSilent()
-    } catch (err: unknown) {
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    }
-  }
-
-  // Handle unarchive
-  const handleUnarchive = async (target: Target) => {
+  const undoArchive = async (target: Target) => {
     try {
       const response = await targetService.unarchiveTarget(target.id)
-
-      // Remove from archived list
-      setArchivedTargets((prev) => prev.filter((t) => t.id !== target.id))
-
-      // Add to targets list
-      setTargets((prev) => [response.data, ...prev])
-      setTotal((prev) => prev + 1)
-
-      showToast.targetUnarchived()
-
-      // Silent fetch untuk sinkronisasi
-      fetchTargetsSilent()
-    } catch (err: unknown) {
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
+      setTargets((current) =>
+        current.some((item) => item.id === target.id) ? current : [response.data, ...current],
+      )
+      const nextTotal = total + 1
+      setTotal(nextTotal)
+      setHasMore(nextTotal > page * perPage)
+      toast.success('Target dikembalikan.')
+    } catch (err) {
+      toast.error(getApiError(err, 'Gagal mengurungkan. Coba lagi.'))
     }
   }
 
-  // Handle delete
-  const handleDelete = async () => {
-    if (!deletingTarget) return
+  const handleArchive = async (target: Target) => {
+    const previousTargets = targets
+    const previousTotal = total
 
-    setIsSaving(true)
+    setDetail(null)
+    setTargets((current) => current.filter((item) => item.id !== target.id))
+    const nextTotal = Math.max(0, previousTotal - 1)
+    setTotal(nextTotal)
+    setHasMore(nextTotal > page * perPage)
 
     try {
-      await targetService.deleteTarget(deletingTarget.id)
-
-      // Optimistic update
-      const remainingTargets = targets.filter((t) => t.id !== deletingTarget.id)
-      setTargets(remainingTargets)
-      setTotal((prev) => Math.max(0, prev - 1))
-
-      setDeletingTarget(null)
-      closeModal('modalHapusTarget')
-      cleanupBackdrop()
-      showToast.targetDeleted()
-
-      // Silent fetch untuk sinkronisasi (otomatis fill ke 9 items)
-      fetchTargetsSilent()
-    } catch (err: unknown) {
-      closeModal('modalHapusTarget')
-      cleanupBackdrop()
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    } finally {
-      setIsSaving(false)
+      await targetService.archiveTarget(target.id)
+      toast.success(
+        <span>
+          Target diarsipkan.{' '}
+          <button
+            type="button"
+            className="nt-toast-action"
+            onClick={() => {
+              toast.dismiss()
+              void undoArchive(target)
+            }}
+          >
+            Urungkan
+          </button>
+        </span>,
+        { autoClose: 6000 },
+      )
+    } catch (err) {
+      setTargets(previousTargets)
+      setTotal(previousTotal)
+      setHasMore(previousTotal > page * perPage)
+      toast.error(getApiError(err, 'Gagal mengarsipkan target. Coba lagi.'))
     }
   }
 
-  // Open edit modal
-  const openEditModal = (target: Target) => {
-    setEditingTarget(target)
-    setFormData({
-      title: target.title,
-      description: target.description || '',
-      start_date: target.start_date ? target.start_date.split('T')[0] : '',
-      deadline: target.deadline ? target.deadline.split('T')[0] : '',
-      status: target.status,
-    })
+  const handleDeleted = (target: Target) => {
+    setDetail((current) => (current && current.id === target.id ? null : current))
+    setTargets((current) => current.filter((item) => item.id !== target.id))
+    const nextTotal = Math.max(0, total - 1)
+    setTotal(nextTotal)
+    setHasMore(nextTotal > page * perPage)
   }
 
-  // Open delete modal
-  const openDeleteModal = (target: Target) => {
-    setDeletingTarget(target)
+  const handleUnarchived = (target: Target) => {
+    setTargets((current) =>
+      current.some((item) => item.id === target.id) ? current : [target, ...current],
+    )
+    const nextTotal = total + 1
+    setTotal(nextTotal)
+    setHasMore(nextTotal > page * perPage)
   }
 
-  // Reset form
-  const resetForm = () => {
-    setFormData({
-      title: '',
-      description: '',
-      start_date: '',
-      deadline: '',
-      status: 'pending',
-    })
-    setEditingTarget(null)
+  const handleRearchived = (target: Target) => {
+    setTargets((current) => current.filter((item) => item.id !== target.id))
+    const nextTotal = Math.max(0, total - 1)
+    setTotal(nextTotal)
+    setHasMore(nextTotal > page * perPage)
   }
 
-  // Loading state
+  const inProgress = targets.filter((target) => target.status === 'in_progress').length
+  const done = targets.filter((target) => target.status === 'completed').length
+
+  const actions = {
+    onArchive: () => setArchiveOpen(true),
+    onCreate: () => setForm({ mode: 'create' }),
+  }
+
   if (isLoading) {
     return (
-      <MainLayout title="Manajemen Target">
-        <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '400px' }}>
-          <div className="text-center">
-            <div className="spinner-border text-primary mb-3" role="status">
-              <span className="visually-hidden">Loading...</span>
-            </div>
-            <p className="text-muted">Memuat target...</p>
+      <MainLayout title="Target">
+        <div className="nt-target-page">
+          <TargetIntro total={0} loadedCount={0} inProgress={0} done={0} />
+          <TargetSkeleton />
+        </div>
+      </MainLayout>
+    )
+  }
+
+  if (error) {
+    return (
+      <MainLayout title="Target">
+        <div className="nt-target-page">
+          <TargetIntro total={0} loadedCount={0} inProgress={0} done={0} actions={actions} />
+
+          <div className="nt-target-error" role="alert">
+            <span className="nt-target-error__icon" aria-hidden="true">
+              <i className="bi bi-cloud-slash" />
+            </span>
+            <p className="nt-target-error__title">Target belum bisa dimuat</p>
+            <p className="nt-target-error__text">
+              {error || 'Terjadi kendala saat mengambil target. Periksa koneksi lalu coba lagi.'}
+            </p>
+            <Button
+              icon="bi-arrow-clockwise"
+              onClick={() => {
+                setIsLoading(true)
+                setError('')
+                setReloadToken((current) => current + 1)
+              }}
+            >
+              Coba lagi
+            </Button>
           </div>
         </div>
       </MainLayout>
@@ -553,334 +422,144 @@ export default function TargetPage() {
   }
 
   return (
-    <MainLayout title="Manajemen Target">
-      {/* Header */}
-      <div className="d-flex justify-content-between align-items-center mb-4 mt-3">
-        <div>
-          <h4 className="fw-bold mb-1">Daftar Target</h4>
-          <p className="text-muted small mb-0">Kelola tujuan dan proyek besar Anda.</p>
-        </div>
-        <div className="d-flex gap-2">
-          <button
-            className="btn btn-outline-secondary fw-medium"
-            data-bs-toggle="modal"
-            data-bs-target="#modalArchive"
-            onClick={openArchiveModal}
-          >
-            <i className="bi bi-archive me-1"></i>
-            <span className="d-none d-sm-inline">Arsip</span>
-          </button>
-          <button
-            className="btn btn-primary fw-medium shadow-sm"
-            data-bs-toggle="modal"
-            data-bs-target="#modalTambahTarget"
-            onClick={resetForm}
-          >
-            <i className="bi bi-plus-lg me-1"></i>
-            <span className="d-none d-sm-inline">Tambah Target</span>
-          </button>
-        </div>
-      </div>
+    <MainLayout title="Target">
+      <div className="nt-target-page">
+        <TargetIntro
+          total={total}
+          loadedCount={targets.length}
+          inProgress={inProgress}
+          done={done}
+          actions={actions}
+        />
 
-      {/* Error Alert */}
-      {error && (
-        <div className="alert alert-danger mb-4">
-          <i className="bi bi-exclamation-circle me-2"></i>
-          {error}
-          <button className="btn btn-sm btn-outline-danger ms-3" onClick={() => fetchTargets(1)}>
-            Coba Lagi
-          </button>
-        </div>
-      )}
+        {targets.length > 0 ? (
+          <TargetToolbar
+            query={query}
+            onQueryChange={setQuery}
+            status={status}
+            onStatusChange={setStatus}
+            sort={sort}
+            onSortChange={setSort}
+          />
+        ) : null}
 
-      {/* Targets Section */}
-      <div className="mb-3">
-        <h6 className="fw-bold text-secondary">
-          <i className="bi bi-bullseye me-2"></i>Semua Target
-          {total > 0 && (
-            <span className="badge bg-secondary bg-opacity-25 text-secondary ms-2 rounded-pill">
-              {total}
+        {isFiltering && targets.length > 0 ? (
+          <div className="nt-target-result">
+            <span>
+              Menampilkan {visibleTargets.length} dari {targets.length} target
+              {total > targets.length ? ` (${total} total)` : ''}.
+              {hasMore ? ' Filter dan pencarian mencakup target yang sudah dimuat.' : ''}
             </span>
-          )}
-        </h6>
-      </div>
-
-      {targets.length === 0 ? (
-        <div className="text-center py-5">
-          <div className="text-muted mb-3">
-            <i className="bi bi-bullseye" style={{ fontSize: '4rem' }}></i>
+            <button type="button" className="nt-target-result__reset" onClick={resetFilters}>
+              Reset
+            </button>
           </div>
-          <h6 className="text-muted">Belum ada target</h6>
-          <p className="text-muted small">Klik "Tambah Target" untuk membuat yang pertama.</p>
-        </div>
-      ) : (
-        <>
-          <div className="row g-4 pb-4">
-            {targets.map((target) => (
-              <div key={target.id} className="col-12 col-md-6 col-xl-4">
-                <TargetCard
-                  target={target}
-                  onEdit={openEditModal}
-                  onDelete={openDeleteModal}
-                  onArchive={handleArchive}
-                />
-              </div>
-            ))}
-          </div>
+        ) : null}
 
-          {/* Load More Button */}
-          {hasMore && (
-            <div className="text-center mt-4 pb-4">
-              <button
-                className="btn btn-outline-primary"
-                onClick={handleLoadMore}
-                disabled={isLoadingMore}
-              >
-                {isLoadingMore ? (
-                  <>
-                    <span className="spinner-border spinner-border-sm me-2"></span>
-                    Memuat...
-                  </>
-                ) : (
-                  <>
-                    <i className="bi bi-arrow-down me-1"></i>
-                    Muat Lebih
-                  </>
-                )}
-              </button>
+        {targets.length === 0 ? (
+          <div className="nt-target-surface">
+            <EmptyState
+              icon="bi-bullseye"
+              title="Belum ada target."
+              description="Target membantu kamu menjaga arah kerja tetap terlihat, bukan sekadar daftar tugas."
+              action={
+                <Button icon="bi-plus-lg" onClick={() => setForm({ mode: 'create' })}>
+                  Buat target pertama
+                </Button>
+              }
+            />
+          </div>
+        ) : visibleTargets.length === 0 ? (
+          <div className="nt-target-surface">
+            <EmptyState
+              icon="bi-search"
+              title="Tidak ada target yang cocok."
+              description="Coba kata kunci lain atau longgarkan filter status."
+              action={
+                <Button variant="secondary" icon="bi-arrow-counterclockwise" onClick={resetFilters}>
+                  Reset pencarian
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <div className="nt-target-grid">
+              {visibleTargets.map((target) => (
+                <TargetCard key={target.id} target={target} onOpen={setDetail} />
+              ))}
             </div>
-          )}
-        </>
-      )}
 
-      {/* Modal Tambah Target */}
-      <div className="modal fade" id="modalTambahTarget" tabIndex={-1} aria-hidden="true">
-        <div className="modal-dialog modal-dialog-centered">
-          <div className="modal-content border-0 shadow rounded-4">
-            <div className="modal-header border-0 pb-0">
-              <h5 className="modal-title fw-bold">Tambah Target Baru</h5>
-              <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form onSubmit={handleCreate}>
-              <div className="modal-body p-4">
-                <div className="mb-3">
-                  <label className="form-label fw-medium small">Judul Target</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="Masukkan judul target"
-                    value={formData.title}
-                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="mb-3">
-                  <label className="form-label fw-medium small">Deskripsi</label>
-                  <textarea
-                    className="form-control"
-                    rows={3}
-                    placeholder="Jelaskan detail target ini"
-                    value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  ></textarea>
-                </div>
-                <div className="row g-3 mb-3">
-                  <div className="col-6">
-                    <label className="form-label fw-medium small">Tanggal Mulai</label>
-                    <input
-                      type="date"
-                      className="form-control"
-                      value={formData.start_date}
-                      onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-                    />
-                  </div>
-                  <div className="col-6">
-                    <label className="form-label fw-medium small">Deadline</label>
-                    <input
-                      type="date"
-                      className="form-control"
-                      value={formData.deadline}
-                      onChange={(e) => setFormData({ ...formData, deadline: e.target.value })}
-                    />
-                  </div>
-                </div>
-                <div className="mb-4">
-                  <label className="form-label fw-medium small">Status</label>
-                  <select
-                    className="form-select"
-                    value={formData.status}
-                    onChange={(e) =>
-                      setFormData({ ...formData, status: e.target.value as Target['status'] })
-                    }
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="done">Done</option>
-                  </select>
-                </div>
-              </div>
-              <div className="modal-footer border-0 pt-0">
-                <button type="button" className="btn btn-light" data-bs-dismiss="modal">
-                  Batal
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={isSaving}>
-                  {isSaving ? (
-                    <>
-                      <span className="spinner-border spinner-border-sm me-2"></span>
-                      Menyimpan...
-                    </>
-                  ) : (
-                    'Simpan Target'
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
-
-      {/* Modal Edit Target */}
-      <div className="modal fade" id="modalEditTarget" tabIndex={-1} aria-hidden="true">
-        <div className="modal-dialog modal-dialog-centered">
-          <div className="modal-content border-0 shadow rounded-4">
-            <div className="modal-header border-0 pb-0">
-              <h5 className="modal-title fw-bold">Edit Target</h5>
-              <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form onSubmit={handleEdit}>
-              <div className="modal-body p-4">
-                <div className="mb-3">
-                  <label className="form-label fw-medium small">Judul Target</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="Masukkan judul target"
-                    value={formData.title}
-                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="mb-3">
-                  <label className="form-label fw-medium small">Deskripsi</label>
-                  <textarea
-                    className="form-control"
-                    rows={3}
-                    placeholder="Jelaskan detail target ini"
-                    value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  ></textarea>
-                </div>
-                <div className="row g-3 mb-3">
-                  <div className="col-6">
-                    <label className="form-label fw-medium small">Tanggal Mulai</label>
-                    <input
-                      type="date"
-                      className="form-control"
-                      value={formData.start_date}
-                      onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-                    />
-                  </div>
-                  <div className="col-6">
-                    <label className="form-label fw-medium small">Deadline</label>
-                    <input
-                      type="date"
-                      className="form-control"
-                      value={formData.deadline}
-                      onChange={(e) => setFormData({ ...formData, deadline: e.target.value })}
-                    />
-                  </div>
-                </div>
-                <div className="mb-4">
-                  <label className="form-label fw-medium small">Status</label>
-                  <select
-                    className="form-select"
-                    value={formData.status}
-                    onChange={(e) =>
-                      setFormData({ ...formData, status: e.target.value as Target['status'] })
-                    }
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="done">Done</option>
-                  </select>
-                </div>
-              </div>
-              <div className="modal-footer border-0 pt-0">
-                <button type="button" className="btn btn-light" data-bs-dismiss="modal">
-                  Batal
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={isSaving}>
-                  {isSaving ? (
-                    <>
-                      <span className="spinner-border spinner-border-sm me-2"></span>
-                      Menyimpan...
-                    </>
-                  ) : (
-                    'Simpan Perubahan'
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
-
-      {/* Modal Hapus Target */}
-      <div className="modal fade" id="modalHapusTarget" tabIndex={-1} aria-hidden="true">
-        <div className="modal-dialog modal-dialog-centered modal-sm">
-          <div className="modal-content border-0 shadow rounded-4 text-center p-3">
-            <div className="modal-body">
-              <div className="text-danger mb-3">
-                <i className="bi bi-exclamation-circle" style={{ fontSize: '3rem' }}></i>
-              </div>
-              <h5 className="fw-bold mb-2">Hapus Target?</h5>
-              <p className="text-muted small mb-4">
-                {deletingTarget
-                  ? `"${deletingTarget.title}" akan dihapus.`
-                  : ''}{' '}
-                Tindakan ini tidak dapat dibatalkan.
-              </p>
-              <div className="d-flex gap-2 justify-content-center">
-                <button
-                  type="button"
-                  className="btn btn-light fw-medium px-4"
-                  data-bs-dismiss="modal"
+            {hasMore ? (
+              <div className="nt-target-more">
+                <Button
+                  variant="secondary"
+                  loading={isLoadingMore}
+                  loadingText="Memuat…"
                   onClick={() => {
-                    setDeletingTarget(null)
-                    cleanupBackdrop()
+                    void handleLoadMore()
                   }}
                 >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-danger fw-medium px-4"
-                  onClick={handleDelete}
-                  disabled={isSaving}
-                >
-                  {isSaving ? (
-                    <>
-                      <span className="spinner-border spinner-border-sm me-2"></span>
-                      Menghapus...
-                    </>
-                  ) : (
-                    'Hapus'
-                  )}
-                </button>
+                  Muat target lainnya
+                </Button>
+                <span className="nt-target-more__meta">
+                  {targets.length} dari {total} target termuat
+                </span>
               </div>
-            </div>
-          </div>
-        </div>
+            ) : total > visibleTargets.length && !isFiltering ? (
+              <p className="nt-target-more__meta nt-target-more__meta--end">
+                Semua {total} target sudah dimuat.
+              </p>
+            ) : null}
+          </>
+        )}
       </div>
 
-      {/* Modal Arsip */}
-      <ArchiveModal
-        archivedTargets={archivedTargets}
-        isLoading={isLoadingArchive}
-        hasMore={archivedHasMore}
-        onUnarchive={handleUnarchive}
-        onLoadMore={loadMoreArchived}
-      />
+      {detail ? (
+        <TargetDetailDrawer
+          key={detail.id}
+          target={detail}
+          onClose={() => setDetail(null)}
+          onUpdated={handleTargetUpdated}
+          onEdit={(target) => {
+            setDetail(null)
+            setForm({ mode: 'edit', target })
+          }}
+          onArchive={(target) => {
+            void handleArchive(target)
+          }}
+          onDelete={(target) => {
+            setDetail(null)
+            setDeleting(target)
+          }}
+        />
+      ) : null}
+
+      {form ? (
+        <TargetFormDialog
+          key={`${form.mode}-${form.target?.id ?? 'new'}`}
+          mode={form.mode}
+          target={form.target}
+          onClose={() => setForm(null)}
+          onSaved={handleSaved}
+        />
+      ) : null}
+
+      {deleting ? (
+        <DeleteTargetDialog
+          target={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={handleDeleted}
+        />
+      ) : null}
+
+      {archiveOpen ? (
+        <ArchiveDrawer
+          onClose={() => setArchiveOpen(false)}
+          onUnarchived={handleUnarchived}
+          onRearchived={handleRearchived}
+        />
+      ) : null}
     </MainLayout>
   )
 }

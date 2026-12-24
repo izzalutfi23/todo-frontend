@@ -19,10 +19,16 @@ export interface LoginRequest {
   password: string
 }
 
-export interface LoginResponse {
+export interface LoginPayload {
   user: User
   access_token: string
   token_type: string
+}
+
+export interface LoginResponse {
+  status: boolean
+  message: string
+  data: LoginPayload
 }
 
 // Register

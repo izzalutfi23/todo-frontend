@@ -1,0 +1,340 @@
+/* =========================================================
+   Profil — netral, tipografis, satu aksen indigo.
+   Tanpa header band, tint, atau shadow kartu.
+   ========================================================= */
+
+.nt-profile-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+/* ---------- Intro ---------- */
+.nt-profile-intro {
+  align-items: flex-end;
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+  padding: 2px 2px 0;
+}
+
+.nt-profile-intro__title {
+  color: var(--nt-ink-900);
+  font-family: var(--nt-font-sans);
+  font-size: clamp(1.45rem, 2.1vw, 1.85rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.nt-profile-intro__subtitle {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-base);
+  margin: 7px 0 0;
+}
+
+/* ---------- Identity ---------- */
+.nt-profile-identity {
+  align-items: center;
+  background: var(--nt-surface);
+  border: 1px solid var(--nt-border);
+  border-radius: var(--nt-radius-lg);
+  display: flex;
+  gap: 20px;
+  padding: 22px 24px;
+}
+
+.nt-profile-identity .nt-avatar--xl {
+  flex: none;
+  font-size: 1.6rem;
+  height: 96px;
+  width: 96px;
+}
+
+.nt-profile-identity__meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.nt-profile-identity__name {
+  color: var(--nt-ink-900);
+  font-family: var(--nt-font-sans);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.nt-profile-identity__role {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-base);
+  margin: 5px 0 10px;
+}
+
+.nt-profile-identity__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---------- Card grid ---------- */
+.nt-profile-grid {
+  align-items: start;
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.nt-profile-card {
+  background: var(--nt-surface);
+  border: 1px solid var(--nt-border);
+  border-radius: var(--nt-radius-lg);
+  min-width: 0;
+}
+
+.nt-profile-card__header {
+  padding: 20px 20px 14px;
+}
+
+.nt-profile-card__title {
+  color: var(--nt-ink-900);
+  font-family: var(--nt-font-sans);
+  font-size: var(--nt-text-md);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.nt-profile-card__description {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-sm);
+  margin: 5px 0 0;
+}
+
+.nt-profile-card__body {
+  border-top: 1px solid var(--nt-border);
+  padding: 18px 20px 20px;
+}
+
+/* ---------- Forms ---------- */
+.nt-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.nt-profile-form__row {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.nt-profile-form__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.nt-profile-form__dirty {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-xs);
+}
+
+/* ---------- Account info ---------- */
+.nt-profile-account {
+  margin: 0;
+}
+
+.nt-profile-account__row {
+  align-items: baseline;
+  border-bottom: 1px solid var(--nt-border);
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 10px 0;
+}
+
+.nt-profile-account__row:first-child {
+  padding-top: 0;
+}
+
+.nt-profile-account__row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.nt-profile-account__row dt {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-sm);
+  font-weight: 500;
+}
+
+.nt-profile-account__row dd {
+  color: var(--nt-ink-800);
+  font-size: var(--nt-text-sm);
+  font-weight: 600;
+  margin: 0;
+  text-align: right;
+}
+
+/* ---------- Danger zone ---------- */
+.nt-profile-card--danger {
+  border-color: var(--nt-rose-100);
+}
+
+.nt-profile-card--danger .nt-profile-card__title {
+  color: var(--nt-rose-700);
+}
+
+.nt-profile-danger {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+}
+
+.nt-profile-danger__title {
+  color: var(--nt-ink-900);
+  font-size: var(--nt-text-sm);
+  font-weight: 600;
+  margin: 0;
+}
+
+.nt-profile-danger__text {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-sm);
+  margin: 4px 0 0;
+  max-width: 380px;
+}
+
+.nt-profile-danger__note {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-xs);
+  margin: 12px 0 0;
+}
+
+/* ---------- Photo dialog ---------- */
+.nt-profile-photo {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.nt-profile-photo .nt-avatar--xl {
+  font-size: 2rem;
+  height: 120px;
+  width: 120px;
+}
+
+.nt-profile-photo__filename {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-xs);
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.nt-profile-photo .nt-field-hint {
+  margin: 0;
+}
+
+.nt-profile-photo .nt-alert {
+  text-align: left;
+  width: 100%;
+}
+
+/* ---------- Skeleton ---------- */
+.nt-profile-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.nt-profile-skeleton__identity {
+  align-items: center;
+  background: var(--nt-surface);
+  border: 1px solid var(--nt-border);
+  border-radius: var(--nt-radius-lg);
+  display: flex;
+  gap: 20px;
+  padding: 22px 24px;
+}
+
+.nt-profile-skeleton__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nt-profile-skeleton__grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.nt-profile-skeleton__card {
+  background: var(--nt-surface);
+  border: 1px solid var(--nt-border);
+  border-radius: var(--nt-radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1023.98px) {
+  .nt-profile-grid,
+  .nt-profile-skeleton__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 639.98px) {
+  .nt-profile-intro {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .nt-profile-identity {
+    align-items: center;
+    flex-direction: column;
+    padding: 22px 18px;
+    text-align: center;
+  }
+
+  .nt-profile-identity .nt-avatar--xl {
+    height: 84px;
+    width: 84px;
+  }
+
+  .nt-profile-identity__badges {
+    justify-content: center;
+  }
+
+  .nt-profile-identity .nt-btn {
+    width: 100%;
+  }
+
+  .nt-profile-form__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nt-profile-form__actions .nt-btn {
+    flex: 1;
+  }
+
+  .nt-profile-form__dirty {
+    flex-basis: 100%;
+    text-align: center;
+  }
+}

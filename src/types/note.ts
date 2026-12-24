@@ -4,6 +4,12 @@ export interface Target {
   title: string
 }
 
+// Opsi target untuk dropdown (GET /targets/options)
+export interface TargetOption {
+  id: number
+  title: string
+}
+
 // Note
 export interface Note {
   id: number

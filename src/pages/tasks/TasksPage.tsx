@@ -1,256 +1,452 @@
-import { useEffect, useState } from 'react'
-import Select from 'react-select'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { toast } from 'react-toastify'
 import MainLayout from '../../components/layout/MainLayout'
+import Button from '../../components/ui/Button'
+import EmptyState from '../../components/ui/EmptyState'
+import Skeleton from '../../components/ui/Skeleton'
+import TaskCard from '../../components/tasks/TaskCard'
+import TaskRow from '../../components/tasks/TaskRow'
+import TaskFormDialog from '../../components/tasks/TaskFormDialog'
+import TaskDetailDrawer from '../../components/tasks/TaskDetailDrawer'
+import TaskArchiveDrawer from '../../components/tasks/TaskArchiveDrawer'
+import DeleteTaskDialog from '../../components/tasks/DeleteTaskDialog'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { taskService } from '../../services/task'
 import { targetService } from '../../services/target'
-import type { Task, TaskRequest } from '../../types/task'
-import { showToast } from '../../utils/toast'
+import type { Task, TargetOption } from '../../types/task'
+import { TASK_STATUS_LABELS, type TaskStatus } from '../../constants/status'
+import { getApiError } from '../../utils/apiError'
+import { isOverdue, startOfToday } from '../../utils/date'
 
-type TaskStatus = Task['status']
+type SortOption = 'deadline' | 'newest' | 'title'
+type StatusFilter = 'all' | TaskStatus
+type DueFilter = 'all' | 'today' | 'overdue' | 'week' | 'none'
 
-interface TargetOption {
-  id: number
-  title: string
+interface FormState {
+  mode: 'create' | 'edit'
+  task?: Task
 }
 
-const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string; icon: string }> = {
-  todo: { label: 'Akan Datang (Todo)', color: 'secondary', icon: 'bi-circle' },
-  in_progress: { label: 'Sedang Dikerjakan', color: 'primary', icon: 'bi-clock-history' },
-  done: { label: 'Selesai', color: 'success', icon: 'bi-check-circle-fill' },
-}
-
-const formatDate = (dateString: string): string => {
-  const date = new Date(dateString)
-  return date.toLocaleDateString('id-ID', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
-}
-
-const isOverdue = (dueDate: string): boolean => {
-  if (!dueDate) return false
-  
-  const due = new Date(dueDate)
-  due.setHours(0, 0, 0, 0)
-
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-
-  return due < today
-}
-
-const getStatusBadgeClass = (status: TaskStatus): string => {
-  const classes: Record<TaskStatus, string> = {
-    todo: 'bg-secondary',
-    in_progress: 'bg-primary',
-    done: 'bg-success',
-  }
-  return classes[status]
-}
-
-const cleanupBackdrop = () => {
-  const backdrops = document.querySelectorAll('.modal-backdrop')
-  backdrops.forEach((backdrop) => backdrop.remove())
-  document.body.classList.remove('modal-open')
-  document.body.style.removeProperty('overflow')
-  document.body.style.removeProperty('padding-right')
-}
-
-const closeModal = (modalId: string) => {
-  const modalElement = document.getElementById(modalId)
-  if (modalElement) {
-    const modalInstance = window.bootstrap?.Modal.getInstance(modalElement)
-    if (modalInstance) {
-      modalInstance.hide()
-    } else {
-      const closeBtn = modalElement.querySelector('[data-bs-dismiss="modal"]')
-      if (closeBtn instanceof HTMLElement) {
-        closeBtn.click()
-      }
-    }
-    setTimeout(() => {
-      cleanupBackdrop()
-    }, 150)
-  }
-}
-
-// ============================================================================
-// Components
-// ============================================================================
-
-interface TaskCardProps {
-  task: Task
+interface TaskHandlers {
+  onOpen: (task: Task) => void
+  onToggle: (task: Task) => void
   onEdit: (task: Task) => void
-  onDelete: (task: Task) => void
-  onStatusChange: (task: Task, newStatus: TaskStatus) => void
+  onStatusChange: (task: Task, status: TaskStatus) => void
   onArchive: (task: Task) => void
+  onDelete: (task: Task) => void
 }
 
-const TaskCard: React.FC<TaskCardProps> = ({ task, onEdit, onDelete, onStatusChange, onArchive }) => {
-  const isDone = task.status === 'done'
-  const overdue = !isDone && isOverdue(task.due_date)
+const STATUS_ORDER: TaskStatus[] = ['todo', 'in_progress', 'done']
 
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: 'all', label: 'Semua' },
+  ...STATUS_ORDER.map((status) => ({
+    value: status as StatusFilter,
+    label: TASK_STATUS_LABELS[status],
+  })),
+]
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName.toLowerCase()
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable
+}
+
+function preserveTarget(next: Task, previous: Task | null): Task {
+  if (!next.target_id) return { ...next, target: null }
+  if (next.target) return next
+  return { ...next, target: previous?.target ?? null }
+}
+
+function matchesDueFilter(task: Task, filter: DueFilter): boolean {
+  if (filter === 'all') return true
+  if (filter === 'none') return !task.due_date
+  if (!task.due_date) return false
+
+  const due = new Date(task.due_date)
+  if (Number.isNaN(due.getTime())) return false
+
+  const today = startOfToday()
+
+  if (filter === 'today') {
+    return (
+      due.getFullYear() === today.getFullYear() &&
+      due.getMonth() === today.getMonth() &&
+      due.getDate() === today.getDate()
+    )
+  }
+
+  if (filter === 'overdue') {
+    return task.status !== 'done' && due.getTime() < today.getTime()
+  }
+
+  const end = new Date(today)
+  end.setDate(end.getDate() + 7)
+  end.setHours(23, 59, 59, 999)
+  return due.getTime() >= today.getTime() && due.getTime() <= end.getTime()
+}
+
+function buildSummary(tasks: Task[]): string {
+  if (tasks.length === 0) return 'Belum ada tugas. Mulai dari satu langkah kecil.'
+
+  const inProgress = tasks.filter((task) => task.status === 'in_progress').length
+  const done = tasks.filter((task) => task.status === 'done').length
+  const overdue = tasks.filter((task) => task.status !== 'done' && isOverdue(task.due_date)).length
+
+  const parts = [`${tasks.length} tugas`, `${inProgress} dikerjakan`, `${done} selesai`]
+  if (overdue > 0) parts.push(`${overdue} terlambat`)
+  return `${parts.join(' · ')}.`
+}
+
+function TasksIntro({
+  summary,
+  actions,
+}: {
+  summary: string
+  actions?: { onArchive: () => void; onCreate: () => void }
+}) {
   return (
-    <div className={`card border-0 shadow-sm rounded-4 mb-3 task-card ${isDone ? 'bg-light' : ''}`}>
-      <div className="card-body p-3">
-        {/* Header: Target Badge + Dropdown */}
-        <div className="d-flex justify-content-between align-items-start mb-2">
-          <div className="d-flex flex-column gap-1">
-            {/* Target Badge - hanya tampil jika ada target */}
-            {task.target && (
-              <span className="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill small d-inline-block" style={{ width: 'fit-content' }}>
-                {task.target.title}
-              </span>
-            )}
-            {/* Title */}
-            <h6 className={`fw-bold mb-0 text-dark ${isDone ? 'text-decoration-line-through text-muted' : ''}`}>
-              {task.title}
-            </h6>
-          </div>
-
-          {/* Dropdown Menu */}
-          <div className="dropdown">
-            <button
-              className="btn btn-sm text-muted p-0"
-              type="button"
-              data-bs-toggle="dropdown"
-            >
-              <i className="bi bi-three-dots"></i>
-            </button>
-            <ul className="dropdown-menu dropdown-menu-end shadow-sm border-0 small">
-              {task.status === 'todo' && (
-                <li>
-                  <button className="dropdown-item" onClick={() => onStatusChange(task, 'in_progress')}>
-                    <i className="bi bi-arrow-right-circle me-2"></i>Mulai Dikerjakan
-                  </button>
-                </li>
-              )}
-              {task.status === 'in_progress' && (
-                <li>
-                  <button className="dropdown-item" onClick={() => onStatusChange(task, 'done')}>
-                    <i className="bi bi-check-circle me-2"></i>Tandai Selesai
-                  </button>
-                </li>
-              )}
-              {task.status === 'done' && (
-                <li>
-                  <button className="dropdown-item" onClick={() => onStatusChange(task, 'todo')}>
-                    <i className="bi bi-arrow-counterclockwise me-2"></i>Batal Selesai
-                  </button>
-                </li>
-              )}
-              <li>
-                <button
-                  className="dropdown-item"
-                  data-bs-toggle="modal"
-                  data-bs-target="#modalEditTask"
-                  onClick={() => onEdit(task)}
-                >
-                  <i className="bi bi-pencil me-2"></i>Edit
-                </button>
-              </li>
-              {task.status === 'done' && (
-                <li>
-                  <button className="dropdown-item" onClick={() => onArchive(task)}>
-                    <i className="bi bi-archive me-2"></i>Archive
-                  </button>
-                </li>
-              )}
-              <li><hr className="dropdown-divider" /></li>
-              <li>
-                <button
-                  className="dropdown-item text-danger"
-                  data-bs-toggle="modal"
-                  data-bs-target="#modalHapusTask"
-                  onClick={() => onDelete(task)}
-                >
-                  <i className="bi bi-trash me-2"></i>Hapus
-                </button>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        {/* Due Date */}
-        <div
-          className={`d-flex align-items-center mt-2 ${overdue ? 'text-danger fw-medium' : 'text-muted'}`}
-          style={{ fontSize: '0.75rem' }}
-        >
-          {isDone ? (
-            <>
-              <i className="bi bi-calendar-check me-1"></i>
-              Diselesaikan {formatDate(task.updated_at)}
-            </>
-          ) : overdue ? (
-            <>
-              <i className="bi bi-exclamation-circle me-1"></i>
-              Terlambat, {formatDate(task.due_date)}
-            </>
-          ) : (
-            <>
-              <i className="bi bi-calendar me-1"></i>
-              {formatDate(task.due_date)}
-            </>
-          )}
-        </div>
+    <section className="nt-tasks-intro" aria-label="Ringkasan tugas">
+      <div>
+        <h2 className="nt-tasks-intro__title">Langkah kerja</h2>
+        <p className="nt-tasks-intro__subtitle">{summary}</p>
       </div>
+
+      {actions ? (
+        <div className="nt-tasks-intro__actions">
+          <Button variant="ghost" icon="bi-archive" onClick={actions.onArchive}>
+            Arsip
+          </Button>
+          <Button icon="bi-plus-lg" onClick={actions.onCreate}>
+            Tambah tugas
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function TasksSkeleton({ isMobile }: { isMobile: boolean }) {
+  return (
+    <div className="nt-tasks-skeleton" aria-busy="true">
+      <span className="nt-sr-only" role="status">
+        Memuat tugas…
+      </span>
+      <div className="nt-tasks-skeleton__toolbar" aria-hidden="true">
+        <Skeleton width="280px" height="42px" radius="12px" />
+        <Skeleton width="96px" height="42px" radius="12px" />
+        <Skeleton width="170px" height="42px" radius="12px" />
+      </div>
+      {isMobile ? (
+        <div className="nt-tasks-skeleton__list" aria-hidden="true">
+          {[0, 1, 2, 3, 4].map((item) => (
+            <Skeleton key={item} width="100%" height="68px" radius="16px" />
+          ))}
+        </div>
+      ) : (
+        <div className="nt-tasks-skeleton__cols" aria-hidden="true">
+          {[0, 1, 2].map((column) => (
+            <div key={column} className="nt-tasks-skeleton__col">
+              <Skeleton width="110px" height="18px" radius="6px" />
+              {[0, 1].map((card) => (
+                <Skeleton key={card} width="100%" height="112px" radius="16px" />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
-interface KanbanColumnProps {
-  status: TaskStatus
-  tasks: Task[]
-  onEdit: (task: Task) => void
-  onDelete: (task: Task) => void
-  onStatusChange: (task: Task, newStatus: TaskStatus) => void
-  onArchive: (task: Task) => void
+interface TasksToolbarProps {
+  searchRef: RefObject<HTMLInputElement | null>
+  query: string
+  onQueryChange: (value: string) => void
+  filtersOpen: boolean
+  onToggleFilters: () => void
+  filterCount: number
+  statusFilter: StatusFilter
+  onStatusFilterChange: (value: StatusFilter) => void
+  targetFilter: string
+  onTargetFilterChange: (value: string) => void
+  dueFilter: DueFilter
+  onDueFilterChange: (value: DueFilter) => void
+  sort: SortOption
+  onSortChange: (value: SortOption) => void
+  view: 'board' | 'list'
+  onViewChange: (value: 'board' | 'list') => void
+  isMobile: boolean
+  targetOptions: TargetOption[]
+  hasActiveFilters: boolean
+  onResetFilters: () => void
 }
 
-const KanbanColumn: React.FC<KanbanColumnProps> = ({
-  status,
-  tasks,
-  onEdit,
-  onDelete,
-  onStatusChange,
-  onArchive,
-}) => {
-  const config = STATUS_CONFIG[status]
-  const filteredTasks = tasks.filter((task) => task.status === status)
-  const taskCount = filteredTasks.length
-
+function TasksToolbar({
+  searchRef,
+  query,
+  onQueryChange,
+  filtersOpen,
+  onToggleFilters,
+  filterCount,
+  statusFilter,
+  onStatusFilterChange,
+  targetFilter,
+  onTargetFilterChange,
+  dueFilter,
+  onDueFilterChange,
+  sort,
+  onSortChange,
+  view,
+  onViewChange,
+  isMobile,
+  targetOptions,
+  hasActiveFilters,
+  onResetFilters,
+}: TasksToolbarProps) {
   return (
-    <div className="col-12 col-lg-4">
-      <div className="kanban-column">
-        {/* Column Header */}
-        <div className="d-flex justify-content-between align-items-center mb-3 px-1">
-          <h6 className={`fw-bold mb-0 text-${config.color}`}>
-            <i className={`bi ${config.icon} me-2`}></i>
-            {config.label}
-          </h6>
-          <span className={`badge ${getStatusBadgeClass(status)} rounded-pill`}>
-            {taskCount}
-          </span>
+    <section className="nt-tasks-toolbar" aria-label="Cari dan filter tugas">
+      <div className="nt-tasks-toolbar__row">
+        <div className="nt-tasks-search">
+          <i className="bi bi-search" aria-hidden="true" />
+          <input
+            ref={searchRef}
+            id="nt-tasks-search"
+            type="search"
+            className="nt-tasks-search__input"
+            placeholder="Cari judul atau target"
+            aria-label="Cari tugas"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+          />
+          {query ? (
+            <button
+              type="button"
+              className="nt-tasks-search__clear"
+              aria-label="Bersihkan pencarian"
+              onClick={() => {
+                onQueryChange('')
+                searchRef.current?.focus()
+              }}
+            >
+              <i className="bi bi-x-lg" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
 
-        {/* Task Cards */}
-        {filteredTasks.map((task) => (
-          <TaskCard
-            key={task.id}
-            task={task}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onStatusChange={onStatusChange}
-            onArchive={onArchive}
-          />
-        ))}
+        <button
+          type="button"
+          className={`nt-tasks-filter-toggle${
+            filtersOpen || filterCount > 0 ? ' is-active' : ''
+          }`}
+          aria-expanded={filtersOpen}
+          aria-controls="nt-tasks-filters"
+          onClick={onToggleFilters}
+        >
+          <i className="bi bi-sliders" aria-hidden="true" />
+          Filter
+          {filterCount > 0 ? <span className="nt-tasks-filter-badge">{filterCount}</span> : null}
+        </button>
 
-        {/* Empty State */}
-        {taskCount === 0 && (
-          <div className="text-center text-muted py-4">
-            <i className="bi bi-inbox" style={{ fontSize: '2rem' }}></i>
-            <p className="mb-0 mt-2 small">Tidak ada tugas</p>
+        <div className="nt-tasks-toolbar__end">
+          <label className="nt-tasks-sort">
+            <span className="nt-tasks-sort__label">Urutkan</span>
+            <select
+              className="nt-tasks-sort__select"
+              aria-label="Urutkan tugas"
+              value={sort}
+              onChange={(event) => onSortChange(event.target.value as SortOption)}
+            >
+              <option value="deadline">Tenggat terdekat</option>
+              <option value="newest">Terbaru</option>
+              <option value="title">Judul A–Z</option>
+            </select>
+          </label>
+
+          {!isMobile ? (
+            <div className="nt-tasks-view" role="group" aria-label="Tampilan tugas">
+              <button
+                type="button"
+                className={`nt-tasks-view__btn${view === 'board' ? ' is-active' : ''}`}
+                aria-pressed={view === 'board'}
+                onClick={() => onViewChange('board')}
+              >
+                <i className="bi bi-columns-gap" aria-hidden="true" />
+                Board
+              </button>
+              <button
+                type="button"
+                className={`nt-tasks-view__btn${view === 'list' ? ' is-active' : ''}`}
+                aria-pressed={view === 'list'}
+                onClick={() => onViewChange('list')}
+              >
+                <i className="bi bi-list-ul" aria-hidden="true" />
+                List
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {filtersOpen ? (
+        <div className="nt-tasks-filters" id="nt-tasks-filters">
+          {!isMobile ? (
+            <div className="nt-tasks-filter-group">
+              <span className="nt-tasks-filter-label">Status</span>
+              <div className="nt-tasks-chips" role="group" aria-label="Filter status tugas">
+                {STATUS_FILTERS.map((filter) => (
+                  <button
+                    key={filter.value}
+                    type="button"
+                    className={`nt-tasks-chip${
+                      statusFilter === filter.value ? ' is-active' : ''
+                    }`}
+                    aria-pressed={statusFilter === filter.value}
+                    onClick={() => onStatusFilterChange(filter.value)}
+                  >
+                    {filter.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="nt-tasks-filter-group">
+            <label className="nt-tasks-filter-label" htmlFor="nt-task-filter-target">
+              Target
+            </label>
+            <select
+              id="nt-task-filter-target"
+              className="nt-input nt-select nt-tasks-filter-select"
+              value={targetFilter}
+              onChange={(event) => onTargetFilterChange(event.target.value)}
+            >
+              <option value="all">Semua target</option>
+              <option value="none">Tanpa target</option>
+              {targetOptions.map((option) => (
+                <option key={option.id} value={`target:${option.id}`}>
+                  {option.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="nt-tasks-filter-group">
+            <label className="nt-tasks-filter-label" htmlFor="nt-task-filter-due">
+              Tenggat
+            </label>
+            <select
+              id="nt-task-filter-due"
+              className="nt-input nt-select nt-tasks-filter-select"
+              value={dueFilter}
+              onChange={(event) => onDueFilterChange(event.target.value as DueFilter)}
+            >
+              <option value="all">Semua tenggat</option>
+              <option value="today">Hari ini</option>
+              <option value="overdue">Terlambat</option>
+              <option value="week">7 hari ke depan</option>
+              <option value="none">Tanpa tenggat</option>
+            </select>
+          </div>
+
+          {hasActiveFilters ? (
+            <button type="button" className="nt-tasks-filter-reset" onClick={onResetFilters}>
+              Reset filter
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+interface MobileTaskTabsProps {
+  active: TaskStatus
+  onTabChange: (status: TaskStatus) => void
+  counts: Record<TaskStatus, number>
+  tasks: Task[]
+  pendingIds: Set<number>
+  handlers: TaskHandlers
+}
+
+function MobileTaskTabs({
+  active,
+  onTabChange,
+  counts,
+  tasks,
+  pendingIds,
+  handlers,
+}: MobileTaskTabsProps) {
+  const handleTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let nextIndex: number
+
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % STATUS_ORDER.length
+    else if (event.key === 'ArrowLeft')
+      nextIndex = (index - 1 + STATUS_ORDER.length) % STATUS_ORDER.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = STATUS_ORDER.length - 1
+    else return
+
+    event.preventDefault()
+    const nextStatus = STATUS_ORDER[nextIndex]
+    onTabChange(nextStatus)
+    window.setTimeout(() => {
+      document.getElementById(`nt-task-tab-${nextStatus}`)?.focus()
+    }, 0)
+  }
+
+  return (
+    <div className="nt-tasks-mobile">
+      <div className="nt-tasks-tabs" role="tablist" aria-label="Status tugas">
+        {STATUS_ORDER.map((status, index) => {
+          const selected = active === status
+          return (
+            <button
+              key={status}
+              id={`nt-task-tab-${status}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls="nt-task-tabpanel"
+              tabIndex={selected ? 0 : -1}
+              className={`nt-tasks-tab${selected ? ' is-active' : ''}`}
+              onClick={() => onTabChange(status)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+            >
+              <span
+                className={`nt-task-status__dot nt-task-status__dot--${status}`}
+                aria-hidden="true"
+              />
+              {TASK_STATUS_LABELS[status]}
+              <span className="nt-tasks-tab__count">{counts[status]}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div
+        id="nt-task-tabpanel"
+        role="tabpanel"
+        aria-labelledby={`nt-task-tab-${active}`}
+        className="nt-tasks-tabpanel"
+      >
+        {tasks.length === 0 ? (
+          <div className="nt-tasks-list nt-tasks-list--empty">
+            <p className="nt-tasks-column-empty">Tidak ada tugas di status ini.</p>
+          </div>
+        ) : (
+          <div className="nt-tasks-list">
+            {tasks.map((task) => (
+              <TaskRow
+                key={task.id}
+                task={task}
+                pending={pendingIds.has(task.id)}
+                {...handlers}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -258,580 +454,437 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({
   )
 }
 
-// ============================================================================
-// Modal Components
-// ============================================================================
-
-interface TaskFormModalProps {
-  formData: TaskRequest
-  setFormData: React.Dispatch<React.SetStateAction<TaskRequest>>
-  targetOptions: TargetOption[]
-  targetOptionsLoading: boolean
-  onSubmit: (e: React.FormEvent) => void
-  isSaving: boolean
-  modalId: string
-  title: string
-}
-
-const TaskFormModal: React.FC<TaskFormModalProps> = ({
-  formData,
-  setFormData,
-  targetOptions,
-  targetOptionsLoading,
-  onSubmit,
-  isSaving,
-  modalId,
-  title,
-}) => {
-  // Transform target options for react-select
-  const selectOptions = targetOptions.map((target) => ({
-    value: target.id,
-    label: target.title,
-  }))
-
-  // Current selected value
-  const selectedTarget = formData.target_id
-    ? selectOptions.find((opt) => opt.value === formData.target_id) || null
-    : null
-
-  return (
-    <div className="modal fade" id={modalId} tabIndex={-1} aria-hidden="true">
-      <div className="modal-dialog modal-dialog-centered">
-        <div className="modal-content border-0 shadow rounded-4">
-          <div className="modal-header border-0 pb-0">
-            <h5 className="modal-title fw-bold">{title}</h5>
-            <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-          </div>
-          <form onSubmit={onSubmit}>
-            <div className="modal-body p-4">
-              <div className="mb-3">
-                <label className="form-label fw-medium small">Judul Tugas</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="Apa yang perlu dikerjakan?"
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="mb-3">
-                <label className="form-label fw-medium small">Terakit Target (Opsional)</label>
-                <Select
-                  className="basic-select"
-                  classNamePrefix="select"
-                  options={selectOptions}
-                  value={selectedTarget}
-                  onChange={(selected) =>
-                    setFormData({ ...formData, target_id: selected ? selected.value : null })
-                  }
-                  isLoading={targetOptionsLoading}
-                  placeholder="Pilih target..."
-                  isClearable
-                  noOptionsMessage={() => 'Tidak ada target'}
-                  styles={{
-                    control: (base) => ({
-                      ...base,
-                      borderRadius: '0.375rem',
-                      borderColor: '#dee2e6',
-                      '&:hover': {
-                        borderColor: '#86b7fe',
-                      },
-                      '&:focus-within': {
-                        borderColor: '#86b7fe',
-                        boxShadow: '0 0 0 0.25rem rgba(11, 88, 208, 0.25)',
-                      },
-                    }),
-                  }}
-                />
-              </div>
-              <div className="row g-3 mb-4">
-                <div className="col-6">
-                  <label className="form-label fw-medium small">Jatuh Tempo</label>
-                  <input
-                    type="date"
-                    className="form-control"
-                    value={formData.due_date}
-                    onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
-                  />
-                </div>
-                <div className="col-6">
-                  <label className="form-label fw-medium small">Status</label>
-                  <select
-                    className="form-select"
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value as TaskStatus })}
-                  >
-                    <option value="todo">Todo</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="done">Done</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-            <div className="modal-footer border-0 pt-0">
-              <button type="button" className="btn btn-light" data-bs-dismiss="modal">
-                Batal
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={isSaving}>
-                {isSaving ? (
-                  <>
-                    <span className="spinner-border spinner-border-sm me-2"></span>
-                    Menyimpan...
-                  </>
-                ) : (
-                  modalId === 'modalTambahTask' ? 'Simpan Tugas' : 'Simpan Perubahan'
-                )}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-interface ArchiveModalProps {
-  archivedTasks: Task[]
-  isLoading: boolean
-  hasMore: boolean
-  onUnarchive: (task: Task) => void
-  onLoadMore: () => void
-}
-
-const ArchiveModal: React.FC<ArchiveModalProps> = ({
-  archivedTasks,
-  isLoading,
-  hasMore,
-  onUnarchive,
-  onLoadMore
-}) => (
-  <div className="modal fade" id="modalArchive" tabIndex={-1} aria-hidden="true">
-    <div className="modal-dialog modal-dialog-centered modal-lg">
-      <div className="modal-content border-0 shadow rounded-4">
-        <div className="modal-header border-0 pb-0">
-          <h5 className="modal-title fw-bold">
-            <i className="bi bi-archive me-2"></i>
-            Tugas Diarsipkan
-          </h5>
-          <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div className="modal-body p-4">
-          {isLoading && archivedTasks.length === 0 ? (
-            <div className="text-center py-4">
-              <div className="spinner-border text-primary mb-3" role="status">
-                <span className="visually-hidden">Loading...</span>
-              </div>
-              <p className="text-muted mb-0">Memuat...</p>
-            </div>
-          ) : archivedTasks.length === 0 ? (
-            <div className="text-center py-5">
-              <div className="text-muted mb-3">
-                <i className="bi bi-inbox" style={{ fontSize: '4rem' }}></i>
-              </div>
-              <h6 className="text-muted">Tidak ada tugas diarsipkan</h6>
-              <p className="text-muted small">Tugas yang diarsipkan akan muncul di sini</p>
-            </div>
-          ) : (
-            <>
-              <div className="list-group">
-                {archivedTasks.map((task) => (
-                  <div key={task.id} className="list-group-item d-flex justify-content-between align-items-center border-0 border-bottom px-0">
-                    <div>
-                      <h6 className="mb-1 text-decoration-line-through text-muted">{task.title}</h6>
-                      <small className="text-muted">
-                        Diarsipkan {formatDate(task.updated_at)}
-                        {task.target && (
-                          <span className="ms-2">
-                            <span className="badge bg-secondary bg-opacity-25 text-secondary rounded-pill small">
-                              {task.target.title}
-                            </span>
-                          </span>
-                        )}
-                      </small>
-                    </div>
-                    <button
-                      className="btn btn-sm btn-outline-primary"
-                      onClick={() => onUnarchive(task)}
-                    >
-                      <i className="bi bi-arrow-counterclockwise me-1"></i>
-                      Kembalikan
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* Load More Button */}
-              {hasMore && (
-                <div className="text-center mt-3">
-                  <button
-                    className="btn btn-outline-primary btn-sm"
-                    onClick={onLoadMore}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? (
-                      <>
-                        <span className="spinner-border spinner-border-sm me-2"></span>
-                        Memuat...
-                      </>
-                    ) : (
-                      <>
-                        <i className="bi bi-arrow-down me-1"></i>
-                        Muat Lebih
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  </div>
-)
-
-interface HapusTaskModalProps {
-  task: Task | null
-  onConfirm: () => void
-  isSaving: boolean
-  onCancel: () => void
-}
-
-const HapusTaskModal: React.FC<HapusTaskModalProps> = ({ task, onConfirm, isSaving, onCancel }) => (
-  <div className="modal fade" id="modalHapusTask" tabIndex={-1} aria-hidden="true">
-    <div className="modal-dialog modal-dialog-centered modal-sm">
-      <div className="modal-content border-0 shadow rounded-4 text-center p-3">
-        <div className="modal-body">
-          <div className="text-danger mb-3">
-            <i className="bi bi-trash3" style={{ fontSize: '3rem' }}></i>
-          </div>
-          <h5 className="fw-bold mb-2">Hapus Tugas?</h5>
-          <p className="text-muted small mb-4">
-            {task ? `"${task.title}" akan dihapus.` : ''} Tindakan ini tidak dapat dibatalkan.
-          </p>
-          <div className="d-flex gap-2 justify-content-center">
-            <button
-              type="button"
-              className="btn btn-light fw-medium px-4"
-              data-bs-dismiss="modal"
-              onClick={() => {
-                onCancel()
-                cleanupBackdrop()
-              }}
-            >
-              Batal
-            </button>
-            <button type="button" className="btn btn-danger fw-medium px-4" onClick={onConfirm} disabled={isSaving}>
-              {isSaving ? (
-                <>
-                  <span className="spinner-border spinner-border-sm me-2"></span>
-                  Menghapus...
-                </>
-              ) : (
-                'Hapus'
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-)
-
-// ============================================================================
-// Main Component
-// ============================================================================
-
 export default function TasksPage() {
+  const isMobile = useMediaQuery('(max-width: 767.98px)')
+  const searchRef = useRef<HTMLInputElement>(null)
+
   const [tasks, setTasks] = useState<Task[]>([])
+  const [targetOptions, setTargetOptions] = useState<TargetOption[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
-  const [isSaving, setIsSaving] = useState(false)
+  const [reloadToken, setReloadToken] = useState(0)
 
-  // Archive modal state
-  const [archivedTasks, setArchivedTasks] = useState<Task[]>([])
-  const [isLoadingArchive, setIsLoadingArchive] = useState(false)
-  const [archivedPage, setArchivedPage] = useState(1)
-  const [archivedHasMore, setArchivedHasMore] = useState(true)
+  const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [targetFilter, setTargetFilter] = useState('all')
+  const [dueFilter, setDueFilter] = useState<DueFilter>('all')
+  const [sort, setSort] = useState<SortOption>('deadline')
+  const [view, setView] = useState<'board' | 'list'>('board')
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [mobileTab, setMobileTab] = useState<TaskStatus>('todo')
 
-  // Target options for dropdown
-  const [targetOptions, setTargetOptions] = useState<TargetOption[]>([])
-  const [targetOptionsLoading, setTargetOptionsLoading] = useState(false)
+  const [detail, setDetail] = useState<Task | null>(null)
+  const [form, setForm] = useState<FormState | null>(null)
+  const [deleting, setDeleting] = useState<Task | null>(null)
+  const [archiveOpen, setArchiveOpen] = useState(false)
 
-  // Form states
-  const [formData, setFormData] = useState<TaskRequest>({
-    title: '',
-    target_id: null,
-    status: 'todo',
-    due_date: '',
-  })
-  const [editingTask, setEditingTask] = useState<Task | null>(null)
-  const [deletingTask, setDeletingTask] = useState<Task | null>(null)
+  const pendingRef = useRef<Set<number>>(new Set())
+  const [pendingIds, setPendingIds] = useState<Set<number>>(() => new Set())
 
-  // Initial load
   useEffect(() => {
     document.title = 'NextTask | Tugas'
-    fetchTasks()
-    fetchTargetOptions()
+
+    let cancelled = false
+
+    // Ditunda satu tick agar pemuatan data tidak memicu cascading render.
+    const timer = window.setTimeout(() => {
+      const load = async () => {
+        const [tasksResult, optionsResult] = await Promise.allSettled([
+          taskService.getTasks(),
+          targetService.getTargetOptions(),
+        ])
+
+        if (cancelled) return
+
+        if (tasksResult.status === 'fulfilled') {
+          setTasks(tasksResult.value.data)
+          setError('')
+        } else {
+          setError(getApiError(tasksResult.reason, 'Gagal memuat tugas. Coba lagi.'))
+        }
+
+        if (optionsResult.status === 'fulfilled') {
+          setTargetOptions(optionsResult.value.data)
+        }
+
+        setIsLoading(false)
+      }
+
+      void load()
+    }, 0)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [reloadToken])
+
+  // Sinkronkan daftar saat tugas dibuat dari dialog Quick Add di shell.
+  useEffect(() => {
+    const handleChanged = () => {
+      const refresh = async () => {
+        const [tasksResult, optionsResult] = await Promise.allSettled([
+          taskService.getTasks(),
+          targetService.getTargetOptions(),
+        ])
+
+        if (tasksResult.status === 'fulfilled') {
+          setTasks(tasksResult.value.data)
+        } else {
+          toast.error(getApiError(tasksResult.reason, 'Daftar tugas belum tersegarkan.'))
+        }
+
+        if (optionsResult.status === 'fulfilled') {
+          setTargetOptions(optionsResult.value.data)
+        }
+      }
+
+      void refresh()
+    }
+
+    window.addEventListener('tasks:changed', handleChanged)
+    return () => window.removeEventListener('tasks:changed', handleChanged)
   }, [])
 
-  // Fetch tasks
-  const fetchTasks = async () => {
-    setIsLoading(true)
-    setError('')
+  // Pintasan "/" untuk fokus ke pencarian, selama tidak sedang mengetik atau membuka dialog.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      if (isTypingTarget(event.target)) return
+      if (form || deleting || detail || archiveOpen) return
 
-    try {
-      const response = await taskService.getTasks()
-      setTasks(response.data)
-    } catch (err: unknown) {
-      const errorMsg = (err as { message?: string })?.message || 'Gagal memuat tugas'
-      setError(errorMsg)
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    } finally {
-      setIsLoading(false)
+      const search = searchRef.current
+      if (!search) return
+
+      event.preventDefault()
+      search.focus()
     }
-  }
 
-  // Fetch target options
-  const fetchTargetOptions = async () => {
-    setTargetOptionsLoading(true)
-    try {
-      const response = await targetService.getTargetOptions()
-      setTargetOptions(response.data)
-    } catch (err: unknown) {
-      // Silent fail - dropdown will just show empty options
-      console.error('Failed to fetch target options:', err)
-    } finally {
-      setTargetOptionsLoading(false)
-    }
-  }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [form, deleting, detail, archiveOpen])
 
-  // Handle create task
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsSaving(true)
+  const baseFilteredTasks = useMemo(() => {
+    const term = query.trim().toLowerCase()
 
-    try {
-      const response = await taskService.createTask({
-        title: formData.title,
-        target_id: formData.target_id || undefined,
-        status: formData.status,
-        due_date: formData.due_date || undefined,
-      })
+    const filtered = tasks.filter((task) => {
+      const matchesQuery =
+        !term ||
+        task.title.toLowerCase().includes(term) ||
+        (task.target?.title ?? '').toLowerCase().includes(term)
 
-      // Attach target info from options if selected
-      if (response.data.target_id) {
-        const targetInfo = targetOptions.find(t => t.id === response.data.target_id)
-        if (targetInfo) {
-          response.data.target = { id: targetInfo.id, title: targetInfo.title }
-        }
+      const matchesTarget =
+        targetFilter === 'all' ||
+        (targetFilter === 'none'
+          ? task.target_id === null
+          : task.target_id === Number(targetFilter.replace('target:', '')))
+
+      return matchesQuery && matchesTarget && matchesDueFilter(task, dueFilter)
+    })
+
+    return [...filtered].sort((a, b) => {
+      if (sort === 'title') {
+        return (
+          a.title.localeCompare(b.title, 'id', { sensitivity: 'base' }) || a.id - b.id
+        )
       }
 
-      // Optimistic update - prepend new task
-      setTasks((prev) => [response.data, ...prev])
+      if (sort === 'newest') {
+        const diff = new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        return diff !== 0 ? diff : b.id - a.id
+      }
 
-      resetForm()
-      closeModal('modalTambahTask')
-      showToast.taskCreated()
-    } catch (err: unknown) {
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
+      if (!a.due_date && !b.due_date) return b.id - a.id
+      if (!a.due_date) return 1
+      if (!b.due_date) return -1
+
+      const diff = new Date(a.due_date).getTime() - new Date(b.due_date).getTime()
+      return diff !== 0 ? diff : b.id - a.id
+    })
+  }, [tasks, query, targetFilter, dueFilter, sort])
+
+  const counts = useMemo<Record<TaskStatus, number>>(
+    () => ({
+      todo: baseFilteredTasks.filter((task) => task.status === 'todo').length,
+      in_progress: baseFilteredTasks.filter((task) => task.status === 'in_progress').length,
+      done: baseFilteredTasks.filter((task) => task.status === 'done').length,
+    }),
+    [baseFilteredTasks],
+  )
+
+  const desktopStatusTasks =
+    statusFilter === 'all'
+      ? baseFilteredTasks
+      : baseFilteredTasks.filter((task) => task.status === statusFilter)
+
+  const displayedTotal = isMobile ? baseFilteredTasks.length : desktopStatusTasks.length
+  const mobileTasks = baseFilteredTasks.filter((task) => task.status === mobileTab)
+  const visibleStatuses: TaskStatus[] =
+    statusFilter === 'all' ? STATUS_ORDER : [statusFilter]
+
+  const hasActiveFilters =
+    query.trim() !== '' ||
+    targetFilter !== 'all' ||
+    dueFilter !== 'all' ||
+    (!isMobile && statusFilter !== 'all')
+
+  const filterCount =
+    (targetFilter !== 'all' ? 1 : 0) +
+    (dueFilter !== 'all' ? 1 : 0) +
+    (!isMobile && statusFilter !== 'all' ? 1 : 0)
+
+  const resetFilters = () => {
+    setQuery('')
+    setStatusFilter('all')
+    setTargetFilter('all')
+    setDueFilter('all')
+    setSort('deadline')
+  }
+
+  const handleTaskUpdated = (updated: Task) => {
+    setTasks((current) =>
+      current.map((item) => (item.id === updated.id ? updated : item)),
+    )
+    setDetail((current) => (current && current.id === updated.id ? updated : current))
+  }
+
+  const persistStatus = async (task: Task, next: TaskStatus): Promise<Task | null> => {
+    if (pendingRef.current.has(task.id)) return null
+
+    pendingRef.current.add(task.id)
+    setPendingIds(new Set(pendingRef.current))
+
+    const previousStatus = task.status
+
+    setTasks((current) =>
+      current.map((item) => (item.id === task.id ? { ...item, status: next } : item)),
+    )
+    setDetail((current) =>
+      current && current.id === task.id ? { ...current, status: next } : current,
+    )
+
+    try {
+      const response = await taskService.updateStatus(task.id, { status: next })
+      const updated = preserveTarget(
+        { ...task, ...response.data, status: response.data.status ?? next },
+        task,
+      )
+      setTasks((current) =>
+        current.map((item) => (item.id === task.id ? updated : item)),
+      )
+      setDetail((current) => (current && current.id === task.id ? updated : current))
+      return updated
+    } catch (err) {
+      setTasks((current) =>
+        current.map((item) =>
+          item.id === task.id ? { ...item, status: previousStatus } : item,
+        ),
+      )
+      setDetail((current) =>
+        current && current.id === task.id ? { ...current, status: previousStatus } : current,
+      )
+      toast.error(getApiError(err, 'Status belum tersimpan. Coba lagi.'))
+      return null
     } finally {
-      setIsSaving(false)
+      pendingRef.current.delete(task.id)
+      setPendingIds(new Set(pendingRef.current))
     }
   }
 
-  // Handle edit task
-  const handleEdit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!editingTask) return
-
-    setIsSaving(true)
-
-    try {
-      const response = await taskService.updateTask(editingTask.id, {
-        title: formData.title,
-        target_id: formData.target_id,
-        status: formData.status,
-        due_date: formData.due_date || undefined,
-      })
-
-      // Attach target info from options if selected
-      if (response.data.target_id) {
-        const targetInfo = targetOptions.find(t => t.id === response.data.target_id)
-        if (targetInfo) {
-          response.data.target = { id: targetInfo.id, title: targetInfo.title }
-        }
-      } else {
-        response.data.target = null
-      }
-
-      // Optimistic update
-      setTasks((prev) => prev.map((t) => (t.id === editingTask.id ? response.data : t)))
-
-      resetForm()
-      closeModal('modalEditTask')
-      showToast.taskUpdated()
-    } catch (err: unknown) {
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    } finally {
-      setIsSaving(false)
-    }
+  const undoComplete = async (task: Task, previousStatus: TaskStatus) => {
+    const restored = await persistStatus(task, previousStatus)
+    if (restored) toast.success('Penyelesaian diurungkan.')
   }
 
-  // Handle status change
-  const handleStatusChange = async (task: Task, newStatus: TaskStatus) => {
-    try {
-      const response = await taskService.updateStatus(task.id, { status: newStatus })
+  const handleToggle = async (task: Task) => {
+    if (pendingRef.current.has(task.id)) return
 
-      // Preserve target info - backend might not return it
-      if (!response.data.target && task.target) {
-        response.data.target = task.target
-      }
-
-      // Optimistic update
-      setTasks((prev) => prev.map((t) => (t.id === task.id ? response.data : t)))
-
-      showToast.taskStatusChanged()
-    } catch (err: unknown) {
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    }
-  }
-
-  // Fetch archived tasks for modal
-  const fetchArchivedTasks = async (page: number = 1) => {
-    if (page === 1) {
-      setIsLoadingArchive(true)
+    if (task.status === 'done') {
+      const updated = await persistStatus(task, 'todo')
+      if (updated) toast.success('Tugas dibuka kembali.')
+      return
     }
 
-    try {
-      const response = await taskService.getArchivedTasks(page)
+    const previousStatus = task.status
+    const updated = await persistStatus(task, 'done')
+    if (!updated) return
 
-      if (page === 1) {
-        setArchivedTasks(response.data)
-      } else {
-        setArchivedTasks((prev) => [...prev, ...response.data])
-      }
+    const toastId = toast.success(
+      <span>
+        Tugas selesai.{' '}
+        <button
+          type="button"
+          className="nt-toast-action"
+          onClick={() => {
+            toast.dismiss(toastId)
+            void undoComplete(updated, previousStatus)
+          }}
+        >
+          Urungkan
+        </button>
+      </span>,
+      { autoClose: 6000 },
+    )
+  }
 
-      // Update pagination
-      if (response.pagination) {
-        setArchivedPage(page)
-        setArchivedHasMore(page < response.pagination.last_page)
-      } else {
-        setArchivedHasMore(false)
-      }
-    } catch (err: unknown) {
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    } finally {
-      setIsLoadingArchive(false)
+  const handleStatusChange = async (task: Task, next: TaskStatus) => {
+    if (task.status === next) return
+    const updated = await persistStatus(task, next)
+    if (updated) toast.success('Status tugas diperbarui.')
+  }
+
+  const handleSaved = (saved: Task, mode: 'create' | 'edit') => {
+    if (mode === 'edit') {
+      handleTaskUpdated(saved)
+      toast.success('Tugas diperbarui.')
+      return
     }
+
+    setTasks((current) => [saved, ...current])
+    const toastId = toast.success(
+      <span>
+        Tugas ditambahkan.{' '}
+        <button
+          type="button"
+          className="nt-toast-action"
+          onClick={() => {
+            toast.dismiss(toastId)
+            setDetail(saved)
+          }}
+        >
+          Lihat
+        </button>
+      </span>,
+      { autoClose: 5000 },
+    )
   }
 
-  // Load more archived tasks
-  const loadMoreArchived = () => {
-    if (!isLoadingArchive && archivedHasMore) {
-      fetchArchivedTasks(archivedPage + 1)
-    }
-  }
-
-  // Open archive modal
-  const openArchiveModal = () => {
-    // Reset pagination and fetch first page
-    setArchivedPage(1)
-    setArchivedHasMore(true)
-    fetchArchivedTasks(1)
-  }
-
-  // Handle archive task
-  const handleArchive = async (task: Task) => {
-    try {
-      await taskService.archiveTask(task.id)
-
-      // Remove from list
-      setTasks((prev) => prev.filter((t) => t.id !== task.id))
-
-      showToast.taskArchived()
-    } catch (err: unknown) {
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    }
-  }
-
-  // Handle unarchive task
-  const handleUnarchive = async (task: Task) => {
+  const undoArchive = async (task: Task) => {
     try {
       const response = await taskService.unarchiveTask(task.id)
+      const restored = preserveTarget({ ...task, ...response.data }, task)
 
-      // Remove from archived list
-      setArchivedTasks(prev => prev.filter(t => t.id !== task.id))
-
-      // Add back to main tasks with restored status
-      setTasks(prev => [...prev, response.data])
-
-      showToast.taskUnarchived()
-    } catch (err: unknown) {
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
+      setTasks((current) =>
+        current.some((item) => item.id === restored.id)
+          ? current.map((item) => (item.id === restored.id ? restored : item))
+          : [restored, ...current],
+      )
+      toast.success('Tugas dikembalikan.')
+    } catch (err) {
+      toast.error(getApiError(err, 'Gagal mengurungkan. Coba lagi.'))
     }
   }
 
-  // Handle delete
-  const handleDelete = async () => {
-    if (!deletingTask) return
+  const handleArchive = async (task: Task) => {
+    const previousTasks = tasks
 
-    setIsSaving(true)
+    setDetail((current) => (current && current.id === task.id ? null : current))
+    setTasks((current) => current.filter((item) => item.id !== task.id))
 
     try {
-      await taskService.deleteTask(deletingTask.id)
-
-      // Remove from list
-      setTasks((prev) => prev.filter((t) => t.id !== deletingTask.id))
-
-      setDeletingTask(null)
-      closeModal('modalHapusTask')
-      showToast.taskDeleted()
-    } catch (err: unknown) {
-      showToast.fromResponse(err as { status: boolean; message?: string; data?: unknown })
-    } finally {
-      setIsSaving(false)
+      await taskService.archiveTask(task.id)
+      toast.success(
+        <span>
+          Tugas diarsipkan.{' '}
+          <button
+            type="button"
+            className="nt-toast-action"
+            onClick={() => {
+              toast.dismiss()
+              void undoArchive(task)
+            }}
+          >
+            Urungkan
+          </button>
+        </span>,
+        { autoClose: 6000 },
+      )
+    } catch (err) {
+      setTasks(previousTasks)
+      toast.error(getApiError(err, 'Gagal mengarsipkan tugas. Coba lagi.'))
     }
   }
 
-  // Open edit modal
-  const openEditModal = (task: Task) => {
-    setEditingTask(task)
-    setFormData({
-      title: task.title,
-      target_id: task.target_id,
-      status: task.status,
-      due_date: task.due_date ? task.due_date.split('T')[0] : '',
-    })
+  const handleDeleted = (task: Task) => {
+    setDetail((current) => (current && current.id === task.id ? null : current))
+    setTasks((current) => current.filter((item) => item.id !== task.id))
   }
 
-  // Open delete modal
-  const openDeleteModal = (task: Task) => {
-    setDeletingTask(task)
+  const handleUnarchived = (task: Task) => {
+    setTasks((current) =>
+      current.some((item) => item.id === task.id)
+        ? current.map((item) => (item.id === task.id ? task : item))
+        : [task, ...current],
+    )
+    setDetail((current) => (current && current.id === task.id ? task : current))
   }
 
-  // Reset form
-  const resetForm = () => {
-    setFormData({
-      title: '',
-      target_id: null,
-      status: 'todo',
-      due_date: '',
-    })
-    setEditingTask(null)
+  const handleRearchived = (task: Task) => {
+    setDetail((current) => (current && current.id === task.id ? null : current))
+    setTasks((current) => current.filter((item) => item.id !== task.id))
   }
 
-  // Loading state
+  const handlers: TaskHandlers = {
+    onOpen: setDetail,
+    onToggle: (task) => {
+      void handleToggle(task)
+    },
+    onEdit: (task) => {
+      setDetail(null)
+      setForm({ mode: 'edit', task })
+    },
+    onStatusChange: (task, status) => {
+      void handleStatusChange(task, status)
+    },
+    onArchive: (task) => {
+      void handleArchive(task)
+    },
+    onDelete: (task) => {
+      setDetail(null)
+      setDeleting(task)
+    },
+  }
+
+  const introActions = {
+    onArchive: () => setArchiveOpen(true),
+    onCreate: () => setForm({ mode: 'create' }),
+  }
+
   if (isLoading) {
     return (
-      <MainLayout title="Manajemen Tugas">
-        <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '400px' }}>
-          <div className="text-center">
-            <div className="spinner-border text-primary mb-3" role="status">
-              <span className="visually-hidden">Loading...</span>
-            </div>
-            <p className="text-muted">Memuat tugas...</p>
+      <MainLayout title="Tugas">
+        <div className="nt-tasks-page">
+          <TasksIntro summary="Memuat tugas…" />
+          <TasksSkeleton isMobile={isMobile} />
+        </div>
+      </MainLayout>
+    )
+  }
+
+  if (error) {
+    return (
+      <MainLayout title="Tugas">
+        <div className="nt-tasks-page">
+          <TasksIntro summary="Daftar tugas belum bisa dimuat." actions={introActions} />
+
+          <div className="nt-tasks-error" role="alert">
+            <span className="nt-tasks-error__icon" aria-hidden="true">
+              <i className="bi bi-cloud-slash" />
+            </span>
+            <p className="nt-tasks-error__title">Tugas belum bisa dimuat</p>
+            <p className="nt-tasks-error__text">
+              {error || 'Terjadi kendala saat mengambil tugas. Periksa koneksi lalu coba lagi.'}
+            </p>
+            <Button
+              icon="bi-arrow-clockwise"
+              onClick={() => {
+                setIsLoading(true)
+                setError('')
+                setReloadToken((current) => current + 1)
+              }}
+            >
+              Coba lagi
+            </Button>
           </div>
         </div>
       </MainLayout>
@@ -839,101 +892,193 @@ export default function TasksPage() {
   }
 
   return (
-    <MainLayout title="Manajemen Tugas">
-      {/* Header */}
-      <div className="d-flex justify-content-between align-items-center mb-4 mt-3">
-        <div>
-          <h4 className="fw-bold mb-1">Daftar Tugas</h4>
-          <p className="text-muted small mb-0">Pantau dan selesaikan tugas harian Anda.</p>
-        </div>
-        <div className="d-flex gap-2">
-          <button
-            className="btn btn-outline-secondary fw-medium"
-            data-bs-toggle="modal"
-            data-bs-target="#modalArchive"
-            onClick={openArchiveModal}
-          >
-            <i className="bi bi-archive me-1"></i>
-            <span className="d-none d-sm-inline">Arsip</span>
-          </button>
-          <button
-            className="btn btn-primary fw-medium shadow-sm"
-            data-bs-toggle="modal"
-            data-bs-target="#modalTambahTask"
-            onClick={resetForm}
-          >
-            <i className="bi bi-plus-lg me-1"></i>
-            <span className="d-none d-sm-inline">Tambah Tugas</span>
-          </button>
-        </div>
+    <MainLayout title="Tugas">
+      <div className="nt-tasks-page">
+        <TasksIntro summary={buildSummary(tasks)} actions={introActions} />
+
+        {tasks.length === 0 ? (
+          <div className="nt-tasks-surface">
+            <EmptyState
+              icon="bi-check2-square"
+              title="Belum ada tugas."
+              description="Mulai dari satu langkah kecil. Tambahkan tugas pertama untuk hari ini."
+              action={
+                <Button icon="bi-plus-lg" onClick={() => setForm({ mode: 'create' })}>
+                  Tambah tugas pertama
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <TasksToolbar
+              searchRef={searchRef}
+              query={query}
+              onQueryChange={setQuery}
+              filtersOpen={filtersOpen}
+              onToggleFilters={() => setFiltersOpen((current) => !current)}
+              filterCount={filterCount}
+              statusFilter={statusFilter}
+              onStatusFilterChange={setStatusFilter}
+              targetFilter={targetFilter}
+              onTargetFilterChange={setTargetFilter}
+              dueFilter={dueFilter}
+              onDueFilterChange={setDueFilter}
+              sort={sort}
+              onSortChange={setSort}
+              view={view}
+              onViewChange={setView}
+              isMobile={isMobile}
+              targetOptions={targetOptions}
+              hasActiveFilters={hasActiveFilters}
+              onResetFilters={resetFilters}
+            />
+
+            {hasActiveFilters ? (
+              <div className="nt-tasks-result">
+                <span>
+                  Menampilkan {displayedTotal} dari {tasks.length} tugas. Pencarian dan filter
+                  mencakup seluruh tugas yang dimuat.
+                </span>
+                <button type="button" className="nt-tasks-result__reset" onClick={resetFilters}>
+                  Reset
+                </button>
+              </div>
+            ) : null}
+
+            {displayedTotal === 0 ? (
+              <div className="nt-tasks-surface">
+                <EmptyState
+                  icon="bi-search"
+                  title="Tidak ada tugas yang cocok."
+                  description="Coba kata kunci lain atau longgarkan filter yang aktif."
+                  action={
+                    <Button
+                      variant="secondary"
+                      icon="bi-arrow-counterclockwise"
+                      onClick={resetFilters}
+                    >
+                      Reset filter
+                    </Button>
+                  }
+                />
+              </div>
+            ) : isMobile ? (
+              <MobileTaskTabs
+                active={mobileTab}
+                onTabChange={setMobileTab}
+                counts={counts}
+                tasks={mobileTasks}
+                pendingIds={pendingIds}
+                handlers={handlers}
+              />
+            ) : view === 'list' ? (
+              <div className="nt-tasks-list" aria-label="Daftar tugas">
+                {desktopStatusTasks.map((task) => (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    pending={pendingIds.has(task.id)}
+                    {...handlers}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div
+                className={`nt-tasks-board${
+                  visibleStatuses.length === 1 ? ' nt-tasks-board--single' : ''
+                }`}
+              >
+                {visibleStatuses.map((status) => {
+                  const columnTasks = baseFilteredTasks.filter(
+                    (task) => task.status === status,
+                  )
+                  return (
+                    <section
+                      key={status}
+                      className="nt-board-col"
+                      aria-labelledby={`nt-board-col-${status}`}
+                    >
+                      <div className="nt-board-col__head">
+                        <h3 className="nt-board-col__title" id={`nt-board-col-${status}`}>
+                          <span
+                            className={`nt-task-status__dot nt-task-status__dot--${status}`}
+                            aria-hidden="true"
+                          />
+                          {TASK_STATUS_LABELS[status]}
+                        </h3>
+                        <span className="nt-board-col__count">{counts[status]}</span>
+                      </div>
+                      <div className="nt-board-col__list">
+                        {columnTasks.map((task) => (
+                          <TaskCard
+                            key={task.id}
+                            task={task}
+                            pending={pendingIds.has(task.id)}
+                            {...handlers}
+                          />
+                        ))}
+                        {columnTasks.length === 0 ? (
+                          <p className="nt-board-col__empty">
+                            Tidak ada tugas di kolom ini.
+                          </p>
+                        ) : null}
+                      </div>
+                    </section>
+                  )
+                })}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
-      {/* Error Alert */}
-      {error && (
-        <div className="alert alert-danger mb-4">
-          <i className="bi bi-exclamation-circle me-2"></i>
-          {error}
-          <button className="btn btn-sm btn-outline-danger ms-3" onClick={fetchTasks}>
-            Coba Lagi
-          </button>
-        </div>
-      )}
+      {detail ? (
+        <TaskDetailDrawer
+          key={detail.id}
+          task={detail}
+          onClose={() => setDetail(null)}
+          onUpdated={handleTaskUpdated}
+          onEdit={(task) => {
+            setDetail(null)
+            setForm({ mode: 'edit', task })
+          }}
+          onArchive={(task) => {
+            void handleArchive(task)
+          }}
+          onDelete={(task) => {
+            setDetail(null)
+            setDeleting(task)
+          }}
+        />
+      ) : null}
 
-      {/* Kanban Board */}
-      <div className="row g-4 pb-4">
-        {(['todo', 'in_progress', 'done'] as TaskStatus[]).map((status) => (
-          <KanbanColumn
-            key={status}
-            status={status}
-            tasks={tasks}
-            onEdit={openEditModal}
-            onDelete={openDeleteModal}
-            onStatusChange={handleStatusChange}
-            onArchive={handleArchive}
-          />
-        ))}
-      </div>
+      {form ? (
+        <TaskFormDialog
+          key={`${form.mode}-${form.task?.id ?? 'new'}`}
+          mode={form.mode}
+          task={form.task}
+          targetOptions={targetOptions}
+          onClose={() => setForm(null)}
+          onSaved={handleSaved}
+        />
+      ) : null}
 
-      {/* Modal Tambah Task */}
-      <TaskFormModal
-        formData={formData}
-        setFormData={setFormData}
-        targetOptions={targetOptions}
-        targetOptionsLoading={targetOptionsLoading}
-        onSubmit={handleCreate}
-        isSaving={isSaving}
-        modalId="modalTambahTask"
-        title="Tambah Tugas Baru"
-      />
+      {deleting ? (
+        <DeleteTaskDialog
+          task={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={handleDeleted}
+        />
+      ) : null}
 
-      {/* Modal Edit Task */}
-      <TaskFormModal
-        formData={formData}
-        setFormData={setFormData}
-        targetOptions={targetOptions}
-        targetOptionsLoading={targetOptionsLoading}
-        onSubmit={handleEdit}
-        isSaving={isSaving}
-        modalId="modalEditTask"
-        title="Edit Tugas"
-      />
-
-      {/* Modal Arsip */}
-      <ArchiveModal
-        archivedTasks={archivedTasks}
-        isLoading={isLoadingArchive}
-        hasMore={archivedHasMore}
-        onUnarchive={handleUnarchive}
-        onLoadMore={loadMoreArchived}
-      />
-
-      {/* Modal Hapus Task */}
-      <HapusTaskModal
-        task={deletingTask}
-        onConfirm={handleDelete}
-        isSaving={isSaving}
-        onCancel={() => setDeletingTask(null)}
-      />
+      {archiveOpen ? (
+        <TaskArchiveDrawer
+          onClose={() => setArchiveOpen(false)}
+          onUnarchived={handleUnarchived}
+          onRearchived={handleRearchived}
+        />
+      ) : null}
     </MainLayout>
   )
 }

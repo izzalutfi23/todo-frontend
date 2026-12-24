@@ -1,7 +1,8 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import ProtectedRoute from './components/ProtectedRoute'
+import GuestRoute from './components/GuestRoute'
 import LoginPage from './pages/auth/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
@@ -11,6 +12,7 @@ import TargetPage from './pages/target/TargetPage'
 import TasksPage from './pages/tasks/TasksPage'
 import NotesPage from './pages/notes/NotesPage'
 import ProfilePage from './pages/profile/ProfilePage'
+import NotFoundPage from './pages/NotFoundPage'
 
 function App() {
   return (
@@ -18,9 +20,9 @@ function App() {
       <BrowserRouter>
         <Routes>
           {/* Public routes - bisa diakses semua */}
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
+          <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
+          <Route path="/forgot-password" element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
           <Route path="/auth/callback" element={<GoogleCallbackPage />} />
 
           {/* Protected routes - harus login */}
@@ -65,8 +67,11 @@ function App() {
             }
           />
 
-        {/* Default route */}
-          <Route path="/" element={<LoginPage />} />
+          {/* Default route */}
+          <Route path="/" element={<Navigate to="/login" replace />} />
+
+          {/* Rute tidak dikenal menampilkan halaman 404 dengan CTA sesuai sesi. */}
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>
       <ToastContainer
@@ -79,6 +84,8 @@ function App() {
         pauseOnFocusLoss
         draggable
         pauseOnHover
+        theme="light"
+        limit={3}
       />
     </>
   )

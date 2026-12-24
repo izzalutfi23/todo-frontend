@@ -1,0 +1,101 @@
+/* =========================================================
+   404 — netral, tipografis, satu aksen indigo.
+   ========================================================= */
+
+.nt-notfound-shell {
+  align-items: center;
+  background: var(--nt-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 32px 20px;
+}
+
+.nt-notfound-shell__brand {
+  align-items: center;
+  display: flex;
+}
+
+.nt-notfound-shell__brand img {
+  display: block;
+  height: auto;
+  mix-blend-mode: multiply;
+  width: 210px;
+}
+
+.nt-notfound {
+  align-items: center;
+  background: var(--nt-surface);
+  border: 1px solid var(--nt-border);
+  border-radius: var(--nt-radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 48px auto 0;
+  max-width: 560px;
+  padding: 52px 32px;
+  text-align: center;
+  width: 100%;
+}
+
+.nt-notfound-shell .nt-notfound {
+  margin: 0;
+}
+
+.nt-notfound__code {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  margin: 0 0 2px;
+}
+
+.nt-notfound__title {
+  color: var(--nt-ink-900);
+  font-family: var(--nt-font-sans);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.nt-notfound__text {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-base);
+  margin: 0;
+  max-width: 400px;
+}
+
+.nt-notfound__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.nt-notfound__hint {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-xs);
+  margin: 8px 0 0;
+}
+
+@media (max-width: 479.98px) {
+  .nt-notfound {
+    padding: 40px 22px;
+  }
+
+  .nt-notfound__actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .nt-notfound__actions .nt-btn {
+    width: 100%;
+  }
+}
