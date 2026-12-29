@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 
-const CONTACT_EMAIL = 'izzalutfi045@gmail.com'
+const CONTACT_EMAIL = 'arfaytpremium@gmail.com'
 const LAST_UPDATED = '29 Desember 2026'
 
 export default function PrivacyPolicyPage() {
