@@ -709,6 +709,14 @@
     padding: 15px 16px 13px;
   }
 
+  .nt-target-card__title,
+  .nt-target-card__desc {
+    display: block;
+    overflow: visible;
+    -webkit-box-orient: initial;
+    -webkit-line-clamp: unset;
+  }
+
   .nt-target-card__desc {
     min-height: 0;
   }
