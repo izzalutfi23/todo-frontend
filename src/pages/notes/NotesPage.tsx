@@ -175,7 +175,7 @@ function NotesToolbar({
             id="nt-notes-search"
             type="search"
             className="nt-notes-search__input"
-            placeholder="Cari judul, isi, atau target"
+            placeholder="Cari judul atau isi"
             aria-label="Cari catatan"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}

@@ -86,8 +86,17 @@
 }
 
 @media (max-width: 479.98px) {
+  .nt-notfound-shell {
+    gap: 14px;
+    padding: 28px 16px;
+  }
+
+  .nt-notfound-shell__brand img {
+    width: 180px;
+  }
+
   .nt-notfound {
-    padding: 40px 22px;
+    padding: 36px 20px;
   }
 
   .nt-notfound__actions {

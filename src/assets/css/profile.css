@@ -299,22 +299,42 @@
 }
 
 @media (max-width: 639.98px) {
+  .nt-profile-page {
+    gap: 16px;
+  }
+
   .nt-profile-intro {
     align-items: flex-start;
     flex-direction: column;
-    gap: 6px;
+    gap: 12px;
+  }
+
+  .nt-profile-intro__subtitle {
+    font-size: var(--nt-text-sm);
+    line-height: 1.5;
+    margin-top: 6px;
   }
 
   .nt-profile-identity {
     align-items: center;
     flex-direction: column;
-    padding: 22px 18px;
+    gap: 12px;
+    padding: 20px 16px;
     text-align: center;
   }
 
   .nt-profile-identity .nt-avatar--xl {
     height: 84px;
     width: 84px;
+  }
+
+  .nt-profile-identity__name {
+    font-size: 1.35rem;
+  }
+
+  .nt-profile-identity__role {
+    font-size: var(--nt-text-sm);
+    margin: 4px 0 8px;
   }
 
   .nt-profile-identity__badges {
@@ -325,16 +345,89 @@
     width: 100%;
   }
 
+  .nt-profile-grid,
+  .nt-profile-skeleton__grid {
+    gap: 14px;
+  }
+
+  .nt-profile-card__header {
+    padding: 16px 16px 12px;
+  }
+
+  .nt-profile-card__body {
+    padding: 14px 16px 16px;
+  }
+
   .nt-profile-form__row {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .nt-profile-form__actions {
+    gap: 8px;
+  }
+
   .nt-profile-form__actions .nt-btn {
     flex: 1;
+    min-width: 0;
+    padding: 0 12px;
   }
 
   .nt-profile-form__dirty {
     flex-basis: 100%;
     text-align: center;
+  }
+
+  .nt-profile-danger {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .nt-profile-danger .nt-btn {
+    width: 100%;
+  }
+
+  .nt-profile-skeleton__identity {
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px 16px;
+    text-align: center;
+  }
+
+  .nt-profile-skeleton__lines {
+    align-items: center;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .nt-profile-skeleton__lines .nt-skeleton {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 479.98px) {
+  .nt-profile-account__row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .nt-profile-account__row dd {
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .nt-profile-card__header {
+    padding: 14px 14px 10px;
+  }
+
+  .nt-profile-card__body {
+    padding: 12px 14px 14px;
+  }
+
+  .nt-profile-identity {
+    padding: 18px 14px;
   }
 }

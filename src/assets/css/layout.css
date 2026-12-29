@@ -641,6 +641,18 @@
   }
 }
 
+@media (max-width: 359.98px) {
+  .nt-topbar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .nt-page-container {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
 /* ---------- Legacy page classes harmonization ---------- */
 .target-card,
 .task-card,

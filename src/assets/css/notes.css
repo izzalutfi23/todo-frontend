@@ -854,16 +854,24 @@
 
 @media (max-width: 899.98px) {
   .nt-notes-toolbar__row {
+    align-items: center;
     display: grid;
+    gap: 10px;
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .nt-notes-search {
-    grid-column: 1 / -1;
+    grid-column: auto;
     max-width: none;
+    min-width: 0;
+  }
+
+  .nt-notes-filter-toggle {
+    white-space: nowrap;
   }
 
   .nt-notes-toolbar__end {
+    grid-column: 1 / -1;
     margin-left: 0;
   }
 
@@ -880,18 +888,32 @@
   .nt-notes-intro {
     align-items: flex-start;
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
+  }
+
+  .nt-notes-intro__subtitle {
+    font-size: var(--nt-text-sm);
+    line-height: 1.5;
+    margin-top: 6px;
   }
 
   .nt-notes-intro__actions {
+    gap: 8px;
     width: 100%;
   }
 
-  .nt-notes-intro__actions .nt-btn {
+  .nt-notes-intro__actions .nt-btn--ghost {
+    flex: 0 0 auto;
+    padding: 0 12px;
+  }
+
+  .nt-notes-intro__actions .nt-btn:not(.nt-btn--ghost) {
     flex: 1;
+    min-width: 0;
   }
 
   .nt-notes-grid {
+    gap: 12px;
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -899,8 +921,21 @@
     margin-top: -4px;
   }
 
+  .nt-note-card {
+    min-height: 0;
+  }
+
+  .nt-note-card__open {
+    gap: 8px;
+    padding: 14px 42px 13px 15px;
+  }
+
   .nt-note-card__body {
     min-height: 0;
+  }
+
+  .nt-note-card__footer {
+    padding-top: 9px;
   }
 
   .nt-note-detail__actions .nt-btn {
@@ -930,15 +965,6 @@
 }
 
 @media (max-width: 699.98px) {
-  .nt-notes-toolbar__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .nt-notes-filter-toggle {
-    grid-column: 1 / -1;
-    justify-content: center;
-  }
-
   .nt-notes-toolbar__end {
     align-items: stretch;
     display: grid;

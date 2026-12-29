@@ -414,8 +414,26 @@
     padding: 28px 20px 40px;
   }
 
+  .nt-auth-header {
+    margin-bottom: 22px;
+  }
+
   .nt-auth-row {
     grid-template-columns: 1fr;
     gap: 0;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .nt-auth-brand {
+    padding: 14px 16px;
+  }
+
+  .nt-auth-brand__logo img {
+    width: 120px;
+  }
+
+  .nt-auth-main {
+    padding: 24px 16px 36px;
   }
 }

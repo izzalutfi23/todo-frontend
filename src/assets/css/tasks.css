@@ -1100,16 +1100,20 @@
 
 @media (max-width: 899.98px) {
   .nt-tasks-toolbar__row {
+    align-items: center;
     display: grid;
+    gap: 10px;
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .nt-tasks-search {
-    grid-column: 1 / -1;
+    grid-column: auto;
     max-width: none;
+    min-width: 0;
   }
 
   .nt-tasks-toolbar__end {
+    grid-column: 1 / -1;
     margin-left: 0;
   }
 
@@ -1126,38 +1130,52 @@
   .nt-tasks-intro {
     align-items: flex-start;
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
+  }
+
+  .nt-tasks-intro__subtitle {
+    font-size: var(--nt-text-sm);
+    line-height: 1.5;
+    margin-top: 6px;
   }
 
   .nt-tasks-intro__actions {
+    gap: 8px;
     width: 100%;
   }
 
-  .nt-tasks-intro__actions .nt-btn {
+  .nt-tasks-intro__actions .nt-btn--ghost {
+    flex: 0 0 auto;
+    padding: 0 12px;
+  }
+
+  .nt-tasks-intro__actions .nt-btn:not(.nt-btn--ghost) {
     flex: 1;
+    min-width: 0;
   }
 
   .nt-tasks-result {
     margin-top: -4px;
   }
 
-  .nt-task-row {
-    align-items: flex-start;
+  .nt-tasks-list {
     gap: 10px;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    padding: 13px 8px 13px 13px;
   }
 
-  .nt-task-row__status {
+  .nt-task-row {
+    align-items: flex-start;
+    gap: 9px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 12px 8px 12px 12px;
+  }
+
+  .nt-task-row__status,
+  .nt-task-row__status-inline {
     display: none;
   }
 
-  .nt-task-row__status-inline {
-    display: inline-flex;
-  }
-
   .nt-task-row__meta {
-    row-gap: 6px;
+    row-gap: 5px;
   }
 
   .nt-task-row .nt-task-menu__trigger {
@@ -1176,10 +1194,6 @@
 }
 
 @media (max-width: 699.98px) {
-  .nt-tasks-toolbar__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
   .nt-tasks-toolbar__end {
     align-items: stretch;
     display: grid;
@@ -1262,6 +1276,22 @@
 
   .nt-tasks-archive__item .nt-btn {
     width: 100%;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .nt-tasks-tab {
+    font-size: 0.75rem;
+    gap: 4px;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+
+  .nt-tasks-tab__count {
+    font-size: 0.625rem;
+    height: 16px;
+    min-width: 16px;
+    padding: 0 4px;
   }
 }
 
