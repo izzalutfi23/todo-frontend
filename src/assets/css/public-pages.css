@@ -1,0 +1,227 @@
+/* =========================================================
+   Public pages — Home & Privacy Policy
+   ========================================================= */
+
+.nt-public {
+  background: var(--nt-canvas);
+  color: var(--nt-ink-700);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.nt-public-header {
+  align-items: center;
+  background: var(--nt-surface);
+  border-bottom: 1px solid var(--nt-border);
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 14px clamp(20px, 5vw, 56px);
+}
+
+.nt-public-brand {
+  display: inline-flex;
+}
+
+.nt-public-brand img {
+  display: block;
+  height: auto;
+  width: 170px;
+}
+
+.nt-public-nav {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.nt-public-main {
+  flex: 1;
+  margin: 0 auto;
+  max-width: 1040px;
+  padding: 56px clamp(20px, 5vw, 40px) 72px;
+  width: 100%;
+}
+
+.nt-public-hero {
+  margin: 0 auto;
+  max-width: 720px;
+  text-align: center;
+}
+
+.nt-public-eyebrow {
+  color: var(--nt-indigo-600);
+  font-size: var(--nt-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  margin: 0 0 12px;
+  text-transform: uppercase;
+}
+
+.nt-public-title {
+  color: var(--nt-ink-900);
+  font-family: var(--nt-font-display);
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+  margin: 0 0 18px;
+  text-wrap: balance;
+}
+
+.nt-public-lead {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-lg);
+  line-height: 1.65;
+  margin: 0 auto 30px;
+  max-width: 600px;
+}
+
+.nt-public-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
+
+.nt-public-features {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 64px;
+}
+
+.nt-public-card {
+  background: var(--nt-surface);
+  border: 1px solid var(--nt-border);
+  border-radius: var(--nt-radius-lg);
+  box-shadow: var(--nt-shadow-xs);
+  padding: 26px 22px;
+}
+
+.nt-public-card i {
+  align-items: center;
+  background: var(--nt-indigo-50);
+  border-radius: 12px;
+  color: var(--nt-indigo-600);
+  display: inline-flex;
+  font-size: 1.25rem;
+  height: 44px;
+  justify-content: center;
+  margin-bottom: 14px;
+  width: 44px;
+}
+
+.nt-public-card h2 {
+  color: var(--nt-ink-900);
+  font-size: var(--nt-text-md);
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.nt-public-card p {
+  color: var(--nt-ink-500);
+  font-size: var(--nt-text-base);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.nt-policy {
+  background: var(--nt-surface);
+  border: 1px solid var(--nt-border);
+  border-radius: var(--nt-radius-lg);
+  box-shadow: var(--nt-shadow-xs);
+  margin: 0 auto;
+  max-width: 820px;
+  padding: clamp(24px, 5vw, 48px);
+}
+
+.nt-policy__title {
+  color: var(--nt-ink-900);
+  font-family: var(--nt-font-display);
+  font-size: clamp(1.7rem, 4vw, 2.3rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  margin: 0 0 8px;
+}
+
+.nt-policy__updated {
+  color: var(--nt-ink-400);
+  font-size: var(--nt-text-xs);
+  margin: 0 0 28px;
+}
+
+.nt-policy h2 {
+  color: var(--nt-ink-900);
+  font-size: var(--nt-text-lg);
+  font-weight: 700;
+  margin: 30px 0 10px;
+}
+
+.nt-policy p,
+.nt-policy li {
+  font-size: var(--nt-text-base);
+  line-height: 1.7;
+}
+
+.nt-policy p {
+  margin: 0 0 12px;
+}
+
+.nt-policy ul {
+  margin: 0 0 14px;
+  padding-left: 22px;
+}
+
+.nt-policy li {
+  margin-bottom: 6px;
+}
+
+.nt-policy a {
+  color: var(--nt-indigo-600);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.nt-policy code {
+  background: var(--nt-ink-100);
+  border-radius: 4px;
+  font-size: 0.875em;
+  padding: 1px 5px;
+}
+
+.nt-public-footer {
+  align-items: center;
+  border-top: 1px solid var(--nt-border);
+  color: var(--nt-ink-500);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--nt-text-sm);
+  gap: 10px;
+  justify-content: space-between;
+  padding: 18px clamp(20px, 5vw, 56px);
+}
+
+.nt-public-footer a {
+  color: var(--nt-ink-600);
+  text-decoration: none;
+}
+
+.nt-public-footer a:hover {
+  color: var(--nt-indigo-600);
+  text-decoration: underline;
+}
+
+@media (max-width: 767.98px) {
+  .nt-public-features {
+    grid-template-columns: 1fr;
+    margin-top: 44px;
+  }
+
+  .nt-public-main {
+    padding-top: 40px;
+  }
+}

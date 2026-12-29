@@ -19,6 +19,7 @@ import './assets/css/tasks.css'
 import './assets/css/notes.css'
 import './assets/css/profile.css'
 import './assets/css/not-found.css'
+import './assets/css/public-pages.css'
 
 // Bootstrap JS (dropdown/modal legacy)
 import 'bootstrap/dist/js/bootstrap.bundle.min.js'

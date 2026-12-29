@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -13,6 +13,8 @@ import TasksPage from './pages/tasks/TasksPage'
 import NotesPage from './pages/notes/NotesPage'
 import ProfilePage from './pages/profile/ProfilePage'
 import NotFoundPage from './pages/NotFoundPage'
+import HomePage from './pages/HomePage'
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage'
 
 function App() {
   return (
@@ -20,6 +22,8 @@ function App() {
       <BrowserRouter>
         <Routes>
           {/* Public routes - bisa diakses semua */}
+          <Route path="/" element={<HomePage />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
           <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
           <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
           <Route path="/forgot-password" element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
@@ -66,9 +70,6 @@ function App() {
               </ProtectedRoute>
             }
           />
-
-          {/* Default route */}
-          <Route path="/" element={<Navigate to="/login" replace />} />
 
           {/* Rute tidak dikenal menampilkan halaman 404 dengan CTA sesuai sesi. */}
           <Route path="*" element={<NotFoundPage />} />
