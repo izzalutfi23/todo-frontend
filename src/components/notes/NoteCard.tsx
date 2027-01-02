@@ -1,6 +1,6 @@
 import type { Note } from '../../types/note'
 import { formatRelativeTime } from '../../utils/date'
-import { normalizeNoteText } from '../../utils/note'
+import { getSingleNoteUrl, normalizeNoteText } from '../../utils/note'
 import NoteMenu from './NoteMenu'
 
 interface NoteCardProps {
@@ -29,15 +29,26 @@ export default function NoteCard({
       ? 'Baru saja diperbarui'
       : `Diperbarui ${updated.charAt(0).toLowerCase()}${updated.slice(1)}`
   const preview = normalizeNoteText(note.body).replace(/\s+/g, ' ').trim()
+  const noteUrl = getSingleNoteUrl(preview)
+
+  const handleOpen = () => {
+    if (noteUrl) {
+      window.open(noteUrl, '_blank', 'noopener,noreferrer')
+      return
+    }
+    onOpen(note)
+  }
 
   return (
     <article className={`nt-note-card${note.is_pinned ? ' is-pinned' : ''}`} data-note-id={note.id}>
       <button
         type="button"
         className="nt-note-card__open"
-        onClick={() => onOpen(note)}
+        onClick={handleOpen}
       >
-        <span className="nt-sr-only">Buka detail catatan: </span>
+        <span className="nt-sr-only">
+          {noteUrl ? 'Buka tautan: ' : 'Buka detail catatan: '}
+        </span>
         {note.is_pinned || note.target ? (
           <span className="nt-note-card__top">
             {note.is_pinned ? (
@@ -56,8 +67,13 @@ export default function NoteCard({
         ) : null}
 
         <span className="nt-note-card__title">{title}</span>
-        <span className={`nt-note-card__body${preview ? '' : ' is-empty'}`}>
+        <span
+          className={`nt-note-card__body${preview ? '' : ' is-empty'}${
+            noteUrl ? ' is-link' : ''
+          }`}
+        >
           {preview || 'Tidak ada isi.'}
+          {noteUrl ? <i className="bi bi-box-arrow-up-right" aria-hidden="true" /> : null}
         </span>
 
         <span className="nt-note-card__footer">

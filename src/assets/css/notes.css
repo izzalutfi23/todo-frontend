@@ -507,6 +507,25 @@
   font-style: italic;
 }
 
+.nt-note-card__body.is-link {
+  color: var(--nt-indigo-700);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.nt-note-card__body.is-link i {
+  display: inline-block;
+  font-size: 0.7rem;
+  margin-left: 5px;
+  text-decoration: none;
+  vertical-align: baseline;
+}
+
+.nt-note-card__open:hover .nt-note-card__body.is-link {
+  color: var(--nt-indigo-600);
+}
+
 .nt-note-card__footer {
   align-items: center;
   border-top: 1px solid var(--nt-border);
@@ -637,6 +656,18 @@
 .nt-note-detail__body.is-empty {
   color: var(--nt-ink-400);
   font-style: italic;
+}
+
+.nt-note-link {
+  color: var(--nt-indigo-700);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.nt-note-link:hover {
+  color: var(--nt-indigo-600);
 }
 
 .nt-note-detail__target {

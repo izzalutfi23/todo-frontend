@@ -6,7 +6,7 @@ import { noteService } from '../../services/note'
 import type { Note } from '../../types/note'
 import { getApiError } from '../../utils/apiError'
 import { formatLongDate, formatRelativeTime } from '../../utils/date'
-import { normalizeNoteText } from '../../utils/note'
+import { normalizeNoteText, splitNoteLinks } from '../../utils/note'
 
 interface NoteDetailDrawerProps {
   note: Note
@@ -62,6 +62,7 @@ export default function NoteDetailDrawer({
   const view = fresh ?? note
   const title = view.title || 'Tanpa judul'
   const body = normalizeNoteText(view.body).trim()
+  const bodySegments = splitNoteLinks(body)
   const updated = formatRelativeTime(view.updated_at)
 
   const handleTogglePin = async () => {
@@ -170,7 +171,23 @@ export default function NoteDetailDrawer({
       </div>
 
       <div className={`nt-note-detail__body${body ? '' : ' is-empty'}`}>
-        {body || 'Tidak ada isi catatan.'}
+        {body
+          ? bodySegments.map((segment, index) =>
+              segment.type === 'link' ? (
+                <a
+                  key={`${index}-${segment.href}`}
+                  className="nt-note-link"
+                  href={segment.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {segment.text}
+                </a>
+              ) : (
+                <span key={index}>{segment.text}</span>
+              ),
+            )
+          : 'Tidak ada isi catatan.'}
       </div>
 
       <dl className="nt-detail__list">
